@@ -1,0 +1,10 @@
+{
+  "name": "unkou-portal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/calc.test.mjs && node tests/equivalence.test.mjs && node tests/sync.test.mjs && node tests/excel.test.mjs",
+    "start": "node scripts/serve.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

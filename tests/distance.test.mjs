@@ -79,61 +79,65 @@ assert.equal(back.monthAdjust['2026-12'], 25);
 assert.deepEqual(fromFields({}, 'table').monthAdjust, {});
 console.log('distance.test: OK');
 
-// ---- 業務走行の手入力（businessInput） ----
+// ---- 業務走行の手入力（businessInput）：入力値の全部を月の私用走行から按分して差し引く ----
 {
   const s = { normal: 'business', holiday: 'private', fuelPrice: 170, commuteDistance: 0, commuteAdjustment: true };
-  // 1日目:総10(業務0/私用10) 2日目:総20 3日目:総30 （すべて私用）
   const mk = extra => ({
     '2026-12-01': { start: 1000, split: { business: 0, private: 10 }, ...(extra[1] ?? {}) },
     '2026-12-02': { start: 1010, split: { business: 0, private: 20 }, ...(extra[2] ?? {}) },
     '2026-12-03': { start: 1030, split: { business: 0, private: 30 }, ...(extra[3] ?? {}) },
-    '2026-12-04': { start: 1060 }
+    '2026-12-04': { start: 1060 },
+    '2026-12-05': { start: 1070 }
   });
   const none = calculate(mk({}), s);
   assert.deepEqual(JSON.parse(JSON.stringify([...calculate(mk({ 2: { businessInput: null } }), s)])), JSON.parse(JSON.stringify([...none])));
 
-  // 総走行距離以内：その日の私用だけが変わる
-  let r = calculate(mk({ 2: { businessInput: 15 } }), s);
-  assert.equal(r.get('2026-12-02').business, 15);
-  assert.equal(r.get('2026-12-02').private, 5);
-  assert.equal(priv(r, 1), 10); assert.equal(priv(r, 3), 30);
-  assert.equal(r.businessInputAdjustments.size, 1);
-  assert.equal(r.businessInputAdjustments.get('2026-12').excess, 0);
-
-  // 自動計算より小さい入力：私用に戻る（1日目が業務10の日として手入力0 → 私用10）
-  const biz = { 1: { split: { business: 10, private: 0 } } };
-  assert.equal(calculate(mk(biz), s).get('2026-12-01').private, 0);
-  r = calculate(mk({ 1: { split: { business: 10, private: 0 }, businessInput: 4 } }), s);
-  assert.equal(r.get('2026-12-01').business, 4);
-  assert.equal(r.get('2026-12-01').private, 6);
-
-  // 総走行距離を超える：その日の私用は0、超過分を他の日の私用から按分（2日目に超過10 → 1日目と3日目に 10:30 → 2.5, 7.5 → 3,7?）
-  r = calculate(mk({ 2: { businessInput: 30 } }), s);   // 総20なので超過10。他の日の私用 10 と 30
+  // 2日目に30：私用60に対し 10:20:30 で按分 → 5, 10, 15（手入力した日も対象）
+  let r = calculate(mk({ 2: { businessInput: 30 } }), s);
   assert.equal(r.get('2026-12-02').business, 30);
-  assert.equal(r.get('2026-12-02').private, 0);
-  assert.equal(10 - priv(r, 1), 2); assert.equal(30 - priv(r, 3), 8);   // 2.5→(端数同じ0.5/0.5)で私用の大きい日が+1
-  assert.equal(r.businessInputAdjustments.get('2026-12').applied, 10);
-  // 合計：2日目の私用20が業務に回り、超過10を他の日から差引 → 60−20−10=30
-  assert.equal(sum(r), 30);
-
-  // 不足：他の日の私用を超える超過は未調整
-  r = calculate(mk({ 2: { businessInput: 200 } }), s);
+  assert.deepEqual([priv(r, 1), priv(r, 2), priv(r, 3)], [5, 10, 15]);
   const a = r.businessInputAdjustments.get('2026-12');
-  assert.equal(a.excess, 180); assert.equal(a.applied, 40); assert.equal(a.remaining, 140);
+  assert.deepEqual({ requested: a.requested, applied: a.applied, remaining: a.remaining }, { requested: 30, applied: 30, remaining: 0 });
+  assert.equal(sum(r), 30);
+  // 再計算：1日目 1000+5=1005、2日目 1005〜1045(5+...)、3日目 1045〜1060（月末で元に戻る）
+  assert.equal(r.get('2026-12-01').recalcReturning, 1005);
+  assert.equal(r.get('2026-12-02').recalcStart, 1005);
+  assert.equal(r.get('2026-12-02').recalcReturning, 1045);     // 1005 + 業務30 + 私用10
+  assert.equal(r.get('2026-12-03').recalcStart, 1045);
+  assert.equal(r.get('2026-12-03').recalcReturning, undefined); // 1045+15=1060 = 元と同じ
+  assert.equal(r.get('2026-12-04').recalcStart, undefined);
+
+  // 端数：2日目に10 → 私用 10,20,30 に 10km → 1.67, 3.33, 5 → 2, 3, 5
+  r = calculate(mk({ 2: { businessInput: 10 } }), s);
+  assert.deepEqual([10 - priv(r, 1), 20 - priv(r, 2), 30 - priv(r, 3)], [2, 3, 5]);
+  for (let km = 1; km <= 60; km++) assert.equal(60 - sum(calculate(mk({ 2: { businessInput: km } }), s)), km, 'km=' + km);
+
+  // 不足：私用の月合計を超える分は未調整（すべて0、月末の帰着距離に残りがずれる）
+  r = calculate(mk({ 2: { businessInput: 100 } }), s);
+  const b = r.businessInputAdjustments.get('2026-12');
+  assert.deepEqual({ applied: b.applied, remaining: b.remaining }, { applied: 60, remaining: 40 });
   assert.equal(sum(r), 0);
 
-  // 手入力した日どうしは按分の対象にならない
-  r = calculate(mk({ 1: { businessInput: 10 }, 2: { businessInput: 40 } }), s);   // 2日目超過20、対象は3日目のみ
-  assert.equal(r.get('2026-12-01').private, 0);
-  assert.equal(priv(r, 3), 10);
+  // 複数日の手入力は合算して按分
+  r = calculate(mk({ 1: { businessInput: 6 }, 3: { businessInput: 6 } }), s);
+  assert.equal(r.businessInputAdjustments.get('2026-12').requested, 12);
+  assert.equal(60 - sum(r), 12);
 
-  // 走行距離調整・通勤調整と併用：手入力→距離調整→通勤の順
-  r = calculate(mk({ 2: { businessInput: 30 } }), s, { '2026-12': 8 });  // 手入力後の私用: 1日目8, 3日目22 計30 → 8kmを按分
-  assert.equal(30 - sum(r), 8);
+  // 他の月には影響しない
+  assert.equal(calculate(mk({}), s).businessInputAdjustments.size, 0);
+
+  // 通勤の差分調整・走行距離調整との併用：手入力→距離調整→通勤の順
+  r = calculate(mk({ 2: { businessInput: 30 } }), s, { '2026-12': 6 });   // 手入力後の私用 5,10,15（計30）→ 6km按分
+  assert.equal(30 - sum(r), 6);
 
   // 休日は従来の holidayBusiness（businessInput は無視）
   r = calculate(mk({ 2: { holiday: true, businessInput: 5 } }), s);
   assert.equal(r.get('2026-12-02').manualBusiness, undefined);
+
+  // 保存値は変えない
+  const input = mk({ 2: { businessInput: 30 } });
+  calculate(input, s);
+  assert.equal(input['2026-12-02'].start, 1010);
 
   // 保存形式
   assert.ok(validField('record:2026-12-02:businessInput', 15));
@@ -141,40 +145,4 @@ console.log('distance.test: OK');
   assert.ok(!validField('record:2026-12-02:businessInput', -1));
   assert.equal(toFields({ records: { '2026-12-02': { businessInput: 15 } }, settings: {} })['record:2026-12-02:businessInput'], 15);
   console.log('business input test: OK');
-}
-
-// ---- 出発時距離・帰着距離の再計算 ----
-{
-  const s = { normal: 'business', holiday: 'private', fuelPrice: 170, commuteDistance: 0, commuteAdjustment: true };
-  const rec = extra => ({
-    '2026-12-01': { start: 1000, split: { business: 0, private: 10 } },
-    '2026-12-02': { start: 1010, split: { business: 0, private: 20 }, ...extra },
-    '2026-12-03': { start: 1030, split: { business: 0, private: 30 } },
-    '2026-12-04': { start: 1060 },
-    '2026-12-05': { start: 1070 }
-  });
-  // 手入力なし／総走行距離以内：再計算値は出ない
-  let r = calculate(rec({}), s);
-  assert.ok([...r].every(([, v]) => v.recalcStart === undefined && v.recalcReturning === undefined));
-  r = calculate(rec({ businessInput: 15 }), s);
-  assert.ok([...r].every(([, v]) => v.recalcStart === undefined && v.recalcReturning === undefined));
-  // 2日目 30（総20）→ 超過10：1日目 -2, 2日目 +10, 3日目 -8
-  r = calculate(rec({ businessInput: 30 }), s);
-  assert.equal(r.get('2026-12-01').recalcStart, undefined);
-  assert.equal(r.get('2026-12-01').recalcReturning, 1008);      // 1000+8
-  assert.equal(r.get('2026-12-02').recalcStart, 1008);
-  assert.equal(r.get('2026-12-02').recalcReturning, 1038);      // 1008+30
-  assert.equal(r.get('2026-12-03').recalcStart, 1038);
-  assert.equal(r.get('2026-12-03').recalcReturning, undefined); // 1038+22=1060 → 月末で元に戻る（元と同じなので持たない）
-  assert.equal(r.get('2026-12-04').recalcStart, undefined);     // 以降はずれない
-  assert.equal(r.get('2026-12-04').recalcReturning, undefined);
-  // 未調整が残る場合：残り分だけ月末の帰着距離がずれる（翌日以降へは持ち越さない）
-  r = calculate(rec({ businessInput: 200 }), s);     // 超過180、他の日40まで → 未調整140
-  assert.equal(r.get('2026-12-03').recalcReturning, 1060 + 140);
-  assert.equal(r.get('2026-12-04').recalcStart, 1200);   // 同月内の後の日は続けてずれる
-  // 保存値は変えない
-  const input = rec({ businessInput: 30 });
-  calculate(input, s);
-  assert.equal(input['2026-12-02'].start, 1010);
-  console.log('recalc odometer test: OK');
 }

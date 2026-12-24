@@ -63,10 +63,10 @@ body[data-view="cards"] .mobile-label{display:block;font-size:.875rem;font-weigh
 body[data-view="cards"] td:first-child button{align-self:flex-start;padding:4px 8px;min-height:36px}
 body[data-view="cards"] td input:not([type=checkbox]){min-width:0;height:36px;padding:5px 8px;font-size:1rem}
 body[data-view="cards"] td input[type=checkbox]{margin:0;flex-shrink:0}
-body[data-view="cards"] td:nth-child(4)>span:last-child,
-body[data-view="cards"] td:nth-child(5)>span:last-child,
-body[data-view="cards"] td:nth-child(6)>span:last-child,
-body[data-view="cards"] td:nth-child(7)>span:last-child{
+body[data-view="cards"] td:nth-child(4)>span:last-of-type,
+body[data-view="cards"] td:nth-child(5)>span:last-of-type,
+body[data-view="cards"] td:nth-child(6)>span:last-of-type,
+body[data-view="cards"] td:nth-child(7)>span:last-of-type{
  display:flex;align-items:center;min-height:36px;padding:5px 8px;background:#f1f5fa;border-radius:6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
 }
 body[data-view="cards"] .commute-control{display:flex;align-items:center;gap:6px;min-height:20px;font-size:.875rem;font-weight:600;line-height:1.4;color:#42566f}
@@ -218,3 +218,4 @@ dialog .data-section .actions{justify-content:flex-start}
 
 /* 業務走行の手入力による再計算後の出発時距離 */
 .recalc-start{display:block;margin-top:2px;font-size:.8rem;color:#42566f}
+.recalc-distance{display:block;margin-top:2px;font-size:.8rem;color:#42566f}

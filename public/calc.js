@@ -41,34 +41,32 @@ function apportion(items, amount) {
 }
 
 // 業務走行の手入力（records[日付].businessInput、通勤を差し引く前の値。休日は従来の holidayBusiness を使うので対象外）。
-// その日の私用走行は「総走行距離 − 手入力」にする（自動計算より小さければ私用に戻る）。
-// 総走行距離を超える分は、同じ月の手入力していない日の私用走行から按分して差し引く。足りない分は未調整として残す。
+// 入力した値の全部を、同じ月の私用走行（手入力した日も含む）から、各日の私用走行に比例して按分して差し引く（整数km、合計は一致）。
+// 手入力した日の業務走行は入力値になる。私用走行の月合計を超える分は未調整として残す。
 function applyBusinessInputs(result, records) {
   const months = new Map();
   for (const [date, values] of result) {
     const input = records[date]?.businessInput;
     if (input == null || records[date].holiday || values.invalid || values.returning == null) continue;
-    const distance = values.totalDistance;
     values.manualBusiness = true;
     values.business = input;
-    values.private = Math.max(0, distance - input);
     const monthKey = date.slice(0, 7);
-    if (!months.has(monthKey)) months.set(monthKey, { excess: 0 });
-    months.get(monthKey).excess += Math.max(0, input - distance);
+    if (!months.has(monthKey)) months.set(monthKey, { requested: 0 });
+    months.get(monthKey).requested += input;
   }
   result.businessInputAdjustments = new Map();
   for (const [monthKey, group] of months) {
     const targets = [...result]
-      .filter(([date, values]) => date.slice(0, 7) === monthKey && !values.manualBusiness && !values.invalid && values.returning != null && values.private > 0)
+      .filter(([date, values]) => date.slice(0, 7) === monthKey && !values.invalid && values.returning != null && values.private > 0)
       .map(([date, values]) => ({ date, weight: values.private }));
     const available = targets.reduce((sum, item) => sum + item.weight, 0);
-    const applied = Math.min(group.excess, available);
+    const applied = Math.min(group.requested, available);
     const deductions = applied > 0 ? apportion(targets, applied) : [];
     for (const { date, deduction } of deductions) {
       result.get(date).private -= deduction;
       result.get(date).businessInputDeduction = deduction;
     }
-    result.businessInputAdjustments.set(monthKey, { excess: group.excess, applied, remaining: group.excess - applied, deductions });
+    result.businessInputAdjustments.set(monthKey, { requested: group.requested, applied, remaining: group.requested - applied, deductions });
     recalculateOdometer(result, records, monthKey);
   }
 }
@@ -200,8 +198,8 @@ const number = new Intl.NumberFormat('ja-JP');
 
 // 業務走行手入力の説明文。手入力がなければ空文字。
 export function businessInputText(adjustment) {
-  if (!adjustment?.excess) return '';
-  return '業務走行の手入力で総走行距離を超えた ' + number.format(adjustment.excess) + ' km：他の日の私用走行から ' + number.format(adjustment.applied) + ' km按分して差引済み' +
+  if (!adjustment?.requested) return '';
+  return '業務走行の手入力 ' + number.format(adjustment.requested) + ' km：私用走行から ' + number.format(adjustment.applied) + ' km按分して差引済み' +
     (adjustment.deductions.length ? '（' + adjustment.deductions.map(item => item.date.slice(5).replace('-', '/') + '：' + number.format(item.deduction) + ' km').join('、') + '）' : '') + '。' +
     (adjustment.remaining ? '私用走行が不足しています。未調整 ' + number.format(adjustment.remaining) + ' km。' : '') + '出発時距離・帰着距離は再計算して表示しています。';
 }

@@ -28,7 +28,7 @@
 <p id="fuel-formula">私用走行 ÷ 14 km/L × ガソリン単価</p>
 </section>
 </div>
-<div class="commute-adjustment-bar"><button id="commute-adjustment-toggle" type="button" aria-pressed="true" aria-label="差分調整 ON/OFF">差分調整 ON</button><p id="commute-adjustment" role="status"></p></div>
+<div class="commute-adjustment-bar"><button id="commute-adjustment-toggle" type="button" aria-pressed="true" aria-label="差分調整 ON/OFF">差分調整 ON</button><label class="distance-adjust"><span>走行距離調整</span><input id="distance-adjust" type="number" min="0" max="999999" step="1" inputmode="numeric" placeholder="0" aria-label="走行距離調整（km）"><span>km</span></label><p id="commute-adjustment" role="status"></p></div>
 <div class="caption">距離の単位 km <span><span id="status" role="status"></span> <button type="button" id="signin" hidden>サインイン</button></span></div>
 <div class="table" tabindex="0" role="region" aria-label="月間運行記録"><table>
 <thead><tr><th>日にち</th><th>休日</th><th>出発時距離</th><th>帰着距離</th><th>業務走行</th><th>通勤</th><th>私用走行</th><th>給油時走行距離（km）</th><th>給油量（L）</th><th>備考</th></tr></thead>

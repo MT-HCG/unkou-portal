@@ -13,21 +13,24 @@ export function toFields(source) {
     }
   }
   for (const field of SETTING_FIELDS) fields['setting:' + field] = source.settings[field] ?? null;
+  for (const [month, km] of Object.entries(source.monthAdjust ?? {})) fields['month:' + month + ':distanceAdjust'] = km ?? null;
   return fields;
 }
 
 export function fromFields(fields, view) {
   const records = {};
   const settings = { ...DEFAULT_SETTINGS };
+  const monthAdjust = {};
   for (const [key, value] of Object.entries(fields)) {
     const [kind, name, field] = key.split(':');
     if (kind === 'setting') settings[name] = value;
+    if (kind === 'month') monthAdjust[name] = value;
     if (kind === 'record') {
       records[name] ??= {};
       records[name][field] = value;
     }
   }
-  return { records, settings, view };
+  return { records, settings, monthAdjust, view };
 }
 
 const isInt = (value, max = 999999999) => Number.isSafeInteger(value) && value >= 0 && value <= max;
@@ -51,6 +54,7 @@ export function validField(key, value) {
       default: return false;
     }
   }
+  if (/^month:\d{4}-(0[1-9]|1[0-2]):distanceAdjust$/.test(key)) return value === null || isInt(value, 999999);
   if (key === 'setting:normal' || key === 'setting:holiday') return value === 'business' || value === 'private';
   if (key === 'setting:commuteAdjustment') return typeof value === 'boolean';
   if (key === 'setting:commuteDistance') return value === null || isInt(value, 999999);

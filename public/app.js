@@ -1,4 +1,4 @@
-import { calculate, monthlyTotals, fuelEconomy, adjustmentText } from './calc.js';
+import { calculate, monthlyTotals, fuelEconomy, adjustmentText, distanceAdjustmentText } from './calc.js';
 import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js';
 import { createAuth } from './auth.js';
 
@@ -58,7 +58,7 @@ function render() {
   if (!month.value || !month.validity.valid) return;
   const [year, selectedMonth] = month.value.split('-').map(Number);
   const last = new Date(Date.UTC(year, selectedMonth, 0)).getUTCDate();
-  const mileage = calculate(data.records, data.settings);
+  const mileage = calculate(data.records, data.settings, data.monthAdjust);
   const fragment = document.createDocumentFragment();
   for (let day = 1; day <= last; day++) {
     const date = month.value + '-' + String(day).padStart(2, '0');
@@ -162,8 +162,11 @@ function updateSummary(mileage) {
   toggle.setAttribute('aria-pressed', String(enabled));
   toggle.textContent = '差分調整 ' + (enabled ? 'ON' : 'OFF');
   const adjustmentNote = document.querySelector('#commute-adjustment');
-  adjustmentNote.classList.toggle('error', Boolean(adjustment?.remaining));
-  adjustmentNote.textContent = adjustmentText(adjustment, enabled);
+  const distanceAdjustment = mileage.distanceAdjustments?.get(month.value);
+  adjustmentNote.classList.toggle('error', Boolean(adjustment?.remaining || distanceAdjustment?.remaining));
+  adjustmentNote.textContent = [adjustmentText(adjustment, enabled), distanceAdjustmentText(distanceAdjustment)].filter(Boolean).join(' ');
+  const distanceInput = document.querySelector('#distance-adjust');
+  if (document.activeElement !== distanceInput) distanceInput.value = data.monthAdjust?.[month.value] ?? '';
   document.querySelector('#fuel-formula').textContent = '私用走行 ÷ 14 km/L × ' +
     (data.settings.fuelPrice == null ? 'ガソリン単価（設定から入力）' : number.format(data.settings.fuelPrice) + ' 円/L') +
     '・円未満四捨五入';
@@ -189,8 +192,11 @@ function fillCells(tr, values) {
   businessCell.title = values.shortageAdded ? '差分調整OFF：通勤不足分 +' + number.format(values.shortageAdded) + ' kmを業務走行に計上' : '';
   if (values.shortageAdded) businessCell.textContent = '+' + number.format(values.business) + ' km（差分）';
   const privateCell = tr.cells[6].lastElementChild;
-  privateCell.title = values.deduction ? '業務の不足分 ' + number.format(values.deduction) + ' kmを差引済み' : '';
-  if (values.deduction) privateCell.textContent += ' ※';
+  privateCell.title = [
+    values.distanceDeduction ? '走行距離調整 ' + number.format(values.distanceDeduction) + ' kmを按分して差引済み' : '',
+    values.deduction ? '業務の不足分 ' + number.format(values.deduction) + ' kmを差引済み' : ''
+  ].filter(Boolean).join('、');
+  if (values.deduction || values.distanceDeduction) privateCell.textContent += ' ※';
   if (values.invalid && !values.allocationInvalid) {
     const cell = tr.cells[3].lastElementChild;
     cell.textContent = 'メーター値を確認';
@@ -199,7 +205,7 @@ function fillCells(tr, values) {
 }
 
 function updateCalculatedCells() {
-  const values = calculate(data.records, data.settings);
+  const values = calculate(data.records, data.settings, data.monthAdjust);
   for (const row of days.rows) fillCells(row, values.get(row.dataset.date) ?? { commute: data.records[row.dataset.date]?.commuteSelected ? data.settings.commuteDistance ?? 0 : 0 });
   updateSummary(values);
 }
@@ -216,7 +222,7 @@ function refresh(date, column) {
 
 function editDay(date, label) {
   const row = data.records[date];
-  const values = calculate(data.records, data.settings).get(date);
+  const values = calculate(data.records, data.settings, data.monthAdjust).get(date);
   dialog.innerHTML = '<form><h2></h2><div class="fields"><p>通勤を差し引く前の業務・私用の内訳を入力します。業務から通勤を差し引きます。不足分は差分調整ONなら当月の私用走行から、OFFならその日の業務走行にプラス表示します。</p><label>業務走行（km）<input name="business" type="number" min="0" max="999999999" step="1" inputmode="numeric" required></label><label>私用走行（km）<input name="private" type="number" min="0" max="999999999" step="1" inputmode="numeric" required></label></div><div class="actions"><button type="button" name="cancel">閉じる</button><button type="button" name="automatic">自動計算に戻す</button><button class="primary">保存</button></div></form>';
   const form = dialog.querySelector('form');
   form.querySelector('h2').textContent = label + ' の走行距離';
@@ -270,6 +276,14 @@ document.querySelector('#settings').onclick = () => {
     render();
   };
   dialog.showModal();
+};
+document.querySelector('#distance-adjust').oninput = event => {
+  const input = event.target;
+  if (input.value === '') data.monthAdjust[month.value] = null;
+  else if (input.validity.valid) data.monthAdjust[month.value] = input.valueAsNumber;
+  else return;
+  save();
+  updateCalculatedCells();
 };
 document.querySelector('#commute-adjustment-toggle').onclick = () => {
   data.settings.commuteAdjustment = data.settings.commuteAdjustment === false;
@@ -429,7 +443,7 @@ document.querySelector('#download-excel').onclick = async () => {
   button.disabled = true;
   try {
     const { createWorkbook } = await import('./excel.js');
-    const mileage = calculate(data.records, data.settings);
+    const mileage = calculate(data.records, data.settings, data.monthAdjust);
     const rows = [['日にち', '休日', '出発時距離（km）', '帰着距離（km）', '業務走行（km）', '通勤（km）', '私用走行（km）', '給油時走行距離（km）', '給油量（L）', '備考']];
     const [year, selectedMonth] = month.value.split('-').map(Number);
     const last = new Date(Date.UTC(year, selectedMonth, 0)).getUTCDate();
@@ -451,6 +465,11 @@ document.querySelector('#download-excel').onclick = async () => {
     const adjustment = adjustmentText(mileage.commuteAdjustments.get(month.value), data.settings.commuteAdjustment !== false);
     rows.push(['差分調整', data.settings.commuteAdjustment === false ? 'OFF' : 'ON']);
     if (adjustment) rows.push(['通勤調整', adjustment]);
+    const distanceAdjustment = mileage.distanceAdjustments.get(month.value);
+    if (distanceAdjustment) {
+      rows.push(['走行距離調整（km）', distanceAdjustment.requested]);
+      rows.push(['走行距離調整の内訳', distanceAdjustmentText(distanceAdjustment)]);
+    }
     const url = URL.createObjectURL(createWorkbook(rows));
     const link = document.createElement('a');
     link.href = url;

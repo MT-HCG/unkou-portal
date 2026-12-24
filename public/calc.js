@@ -1,6 +1,6 @@
 // 計算ロジック。現行（ChatGPT版 公開版19）の app.js から関数本体を変更せずに移したもの。
 // 現行との一致は tests/equivalence.mjs で確認する。
-export function calculate(records, settings) {
+export function calculate(records, settings, distanceAdjust) {
   const result = new Map();
   let next;
   for (const date of Object.keys(records).sort().reverse()) {
@@ -22,11 +22,12 @@ export function calculate(records, settings) {
     });
     next = row.start;
   }
-  applyCommute(result, records, settings);
+  applyCommute(result, records, settings, distanceAdjust);
   return result;
 }
 
-export function applyCommute(result, records, settings) {
+// distanceAdjust: { 'YYYY-MM': km } 月ごとの走行距離調整。私用走行から、各日の元の私用走行に比例して按分して差し引く。
+export function applyCommute(result, records, settings, distanceAdjust) {
   const dailyCommute = settings.commuteDistance ?? 0;
   const enabled = settings.commuteAdjustment !== false;
   const months = new Map();
@@ -50,6 +51,7 @@ export function applyCommute(result, records, settings) {
     group.shortage += shortage;
     if (values.private > 0) group.targets.push({ date, values });
   }
+  applyDistanceAdjustments(result, months, distanceAdjust);
   result.commuteAdjustments = new Map();
   for (const [monthKey, group] of months) {
     let remaining = enabled ? group.shortage : 0;
@@ -57,6 +59,7 @@ export function applyCommute(result, records, settings) {
     group.targets.sort((a, b) => b.values.basePrivate - a.values.basePrivate || a.date.localeCompare(b.date));
     for (const {date, values} of group.targets) {
       if (!remaining) break;
+      if (values.private <= 0) continue;
       const deduction = Math.min(remaining, values.private);
       values.private -= deduction;
       values.deduction = deduction;
@@ -68,6 +71,39 @@ export function applyCommute(result, records, settings) {
       deduction: enabled ? group.shortage - remaining : 0,
       remaining, deductions, added: enabled ? 0 : group.shortage
     });
+  }
+}
+
+// 走行距離調整：整数kmで按分する。端数は小数部の大きい日から1kmずつ多く差し引き、合計が入力値と一致するようにする
+// （同じ大きさなら、元の私用走行が多い日、日付が早い日の順）。私用走行の月合計を超える分は未調整として残す。
+function applyDistanceAdjustments(result, months, distanceAdjust) {
+  result.distanceAdjustments = new Map();
+  const requests = new Map(Object.entries(distanceAdjust ?? {}).filter(([, km]) => Number.isSafeInteger(km) && km > 0));
+  for (const monthKey of new Set([...months.keys(), ...requests.keys()])) {
+    const requested = requests.get(monthKey);
+    if (!requested) continue;
+    const targets = months.get(monthKey)?.targets ?? [];
+    const base = targets.reduce((sum, { values }) => sum + values.basePrivate, 0);
+    const applied = Math.min(requested, base);
+    const deductions = [];
+    if (applied > 0) {
+      const shares = targets.map(({ date, values }) => {
+        const numerator = applied * values.basePrivate;
+        return { date, values, share: Math.floor(numerator / base), fraction: numerator % base };
+      });
+      let left = applied - shares.reduce((sum, item) => sum + item.share, 0);
+      shares.sort((a, b) => b.fraction - a.fraction || b.values.basePrivate - a.values.basePrivate || a.date.localeCompare(b.date));
+      for (const item of shares) {
+        if (left > 0 && item.fraction > 0) { item.share++; left--; }
+      }
+      for (const { date, values, share } of shares.sort((a, b) => a.date.localeCompare(b.date))) {
+        if (!share) continue;
+        values.private -= share;
+        values.distanceDeduction = share;
+        deductions.push({ date, deduction: share });
+      }
+    }
+    result.distanceAdjustments.set(monthKey, { requested, applied, remaining: requested - applied, deductions });
   }
 }
 
@@ -110,6 +146,14 @@ export function fuelEconomy(records, selectedMonth) {
 }
 
 const number = new Intl.NumberFormat('ja-JP');
+
+// 走行距離調整の説明文（画面とExcelで共通）。調整がなければ空文字。
+export function distanceAdjustmentText(adjustment) {
+  if (!adjustment?.requested) return '';
+  return '走行距離調整 ' + number.format(adjustment.requested) + ' km：私用走行から ' + number.format(adjustment.applied) + ' km按分して差引済み' +
+    (adjustment.deductions.length ? '（' + adjustment.deductions.map(item => item.date.slice(5).replace('-', '/') + '：' + number.format(item.deduction) + ' km').join('、') + '）' : '') + '。' +
+    (adjustment.remaining ? '私用走行が不足しています。未調整 ' + number.format(adjustment.remaining) + ' km。' : '');
+}
 
 // 画面とExcelで共通の「通勤調整」説明文（現行 updateSummary 内の文言をそのまま関数化）。
 export function adjustmentText(adjustment, enabled) {

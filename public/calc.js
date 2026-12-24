@@ -69,6 +69,21 @@ function applyBusinessInputs(result, records) {
       result.get(date).businessInputDeduction = deduction;
     }
     result.businessInputAdjustments.set(monthKey, { excess: group.excess, applied, remaining: group.excess - applied, deductions });
+    recalculateOdometer(result, records, monthKey);
+  }
+}
+
+// 手入力の月だけ、日付順に出発時距離・帰着距離を再計算する（保存値は変えず recalcStart / recalcReturning に持つ）。
+// 各日の走行距離（業務＋私用）の増減を累積して、後の日にずらす。月をまたいでは持ち越さない。
+function recalculateOdometer(result, records, monthKey) {
+  let shift = 0;
+  for (const [date, values] of [...result].filter(([date]) => date.slice(0, 7) === monthKey).sort(([a], [b]) => a.localeCompare(b))) {
+    const start = records[date].start;
+    if (shift) values.recalcStart = start + shift;
+    if (values.invalid || values.returning == null) continue;
+    const delta = values.business + values.private - values.totalDistance;
+    if (shift + delta) values.recalcReturning = values.returning + shift + delta;
+    shift += delta;
   }
 }
 
@@ -188,7 +203,7 @@ export function businessInputText(adjustment) {
   if (!adjustment?.excess) return '';
   return '業務走行の手入力で総走行距離を超えた ' + number.format(adjustment.excess) + ' km：他の日の私用走行から ' + number.format(adjustment.applied) + ' km按分して差引済み' +
     (adjustment.deductions.length ? '（' + adjustment.deductions.map(item => item.date.slice(5).replace('-', '/') + '：' + number.format(item.deduction) + ' km').join('、') + '）' : '') + '。' +
-    (adjustment.remaining ? '私用走行が不足しています。未調整 ' + number.format(adjustment.remaining) + ' km。' : '');
+    (adjustment.remaining ? '私用走行が不足しています。未調整 ' + number.format(adjustment.remaining) + ' km。' : '') + '出発時距離・帰着距離は再計算して表示しています。';
 }
 
 // 走行距離調整の説明文（画面とExcelで共通）。調整がなければ空文字。

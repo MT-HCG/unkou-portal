@@ -215,3 +215,6 @@ dialog .data-section .actions{justify-content:flex-start}
 .distance-adjust{display:flex;align-items:center;gap:6px;font-size:.875rem;white-space:nowrap;color:#42566f}
 #distance-adjust{width:96px;height:38px;padding:5px 8px}
 #distance-adjust:invalid{border-color:#c0392b;background:#fff5f4}
+
+/* 業務走行の手入力による再計算後の出発時距離 */
+.recalc-start{display:block;margin-top:2px;font-size:.8rem;color:#42566f}

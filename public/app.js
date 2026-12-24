@@ -192,6 +192,19 @@ function fillCells(tr, values) {
       }
     }
   }
+  const returningCell = tr.cells[3].lastElementChild;
+  if (values.recalcReturning != null) {
+    returningCell.textContent = number.format(values.recalcReturning) + ' ※';
+    returningCell.title = '業務走行の手入力に合わせて再計算（元の値 ' + number.format(values.returning) + ' km）';
+  } else returningCell.title = '';
+  let recalcStart = tr.cells[2].querySelector('.recalc-start');
+  if (!recalcStart) {
+    recalcStart = document.createElement('small');
+    recalcStart.className = 'recalc-start';
+    tr.cells[2].append(recalcStart);
+  }
+  recalcStart.hidden = values.recalcStart == null;
+  recalcStart.textContent = values.recalcStart == null ? '' : '再計算後 ' + number.format(values.recalcStart);
   const businessCell = tr.cells[4].lastElementChild;
   businessCell.title = values.shortageAdded ? '差分調整OFF：通勤不足分 +' + number.format(values.shortageAdded) + ' kmを業務走行に計上' : '';
   if (values.shortageAdded) businessCell.textContent = '+' + number.format(values.business) + ' km（差分）';
@@ -459,7 +472,7 @@ document.querySelector('#download-excel').onclick = async () => {
       const values = mileage.get(date) ?? {};
       const business = values.invalid ? '要確認' : values.business;
       const personal = values.invalid ? '要確認' : values.private;
-      rows.push([date, record.holiday ? '休日' : '', record.start, values.returning,
+      rows.push([date, record.holiday ? '休日' : '', values.recalcStart ?? record.start, values.recalcReturning ?? values.returning,
         business, values.commute ?? (record.commuteSelected ? data.settings.commuteDistance ?? 0 : 0),
         personal, record.fuelOdometer, record.fuelLiters, record.note ?? '']);
     }

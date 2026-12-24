@@ -142,3 +142,39 @@ console.log('distance.test: OK');
   assert.equal(toFields({ records: { '2026-12-02': { businessInput: 15 } }, settings: {} })['record:2026-12-02:businessInput'], 15);
   console.log('business input test: OK');
 }
+
+// ---- 出発時距離・帰着距離の再計算 ----
+{
+  const s = { normal: 'business', holiday: 'private', fuelPrice: 170, commuteDistance: 0, commuteAdjustment: true };
+  const rec = extra => ({
+    '2026-12-01': { start: 1000, split: { business: 0, private: 10 } },
+    '2026-12-02': { start: 1010, split: { business: 0, private: 20 }, ...extra },
+    '2026-12-03': { start: 1030, split: { business: 0, private: 30 } },
+    '2026-12-04': { start: 1060 },
+    '2026-12-05': { start: 1070 }
+  });
+  // 手入力なし／総走行距離以内：再計算値は出ない
+  let r = calculate(rec({}), s);
+  assert.ok([...r].every(([, v]) => v.recalcStart === undefined && v.recalcReturning === undefined));
+  r = calculate(rec({ businessInput: 15 }), s);
+  assert.ok([...r].every(([, v]) => v.recalcStart === undefined && v.recalcReturning === undefined));
+  // 2日目 30（総20）→ 超過10：1日目 -2, 2日目 +10, 3日目 -8
+  r = calculate(rec({ businessInput: 30 }), s);
+  assert.equal(r.get('2026-12-01').recalcStart, undefined);
+  assert.equal(r.get('2026-12-01').recalcReturning, 1008);      // 1000+8
+  assert.equal(r.get('2026-12-02').recalcStart, 1008);
+  assert.equal(r.get('2026-12-02').recalcReturning, 1038);      // 1008+30
+  assert.equal(r.get('2026-12-03').recalcStart, 1038);
+  assert.equal(r.get('2026-12-03').recalcReturning, undefined); // 1038+22=1060 → 月末で元に戻る（元と同じなので持たない）
+  assert.equal(r.get('2026-12-04').recalcStart, undefined);     // 以降はずれない
+  assert.equal(r.get('2026-12-04').recalcReturning, undefined);
+  // 未調整が残る場合：残り分だけ月末の帰着距離がずれる（翌日以降へは持ち越さない）
+  r = calculate(rec({ businessInput: 200 }), s);     // 超過180、他の日40まで → 未調整140
+  assert.equal(r.get('2026-12-03').recalcReturning, 1060 + 140);
+  assert.equal(r.get('2026-12-04').recalcStart, 1200);   // 同月内の後の日は続けてずれる
+  // 保存値は変えない
+  const input = rec({ businessInput: 30 });
+  calculate(input, s);
+  assert.equal(input['2026-12-02'].start, 1010);
+  console.log('recalc odometer test: OK');
+}

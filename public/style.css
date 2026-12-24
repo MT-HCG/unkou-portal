@@ -70,7 +70,7 @@ body[data-view="cards"] td:nth-child(7)>span:last-child{
  display:flex;align-items:center;min-height:36px;padding:5px 8px;background:#f1f5fa;border-radius:6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
 }
 body[data-view="cards"] .commute-control{display:flex;align-items:center;gap:6px;min-height:20px;font-size:.875rem;font-weight:600;line-height:1.4;color:#42566f}
-body[data-view="cards"] .holiday-business+span{min-height:0!important;padding:0!important;background:transparent!important;margin:0;font-size:.875rem}
+body[data-view="cards"] .holiday-business+span,body[data-view="cards"] .manual-business+span{min-height:0!important;padding:0!important;background:transparent!important;margin:0;font-size:.875rem}
 .view-switch{display:flex;gap:8px;justify-content:flex-end;margin:12px 0}
 .view-switch button[aria-pressed="true"]{background:#1557a9;border-color:#1557a9;color:white}
 body[data-view="table"] .table{overscroll-behavior-x:contain}
@@ -112,7 +112,7 @@ body[data-view="table"] table{min-width:1220px}
  .sticky-controls .summary{padding:8px 10px}
 }
 
-.holiday-business + span{display:block;font-size:.875rem;margin-top:4px}
+.holiday-business + span,.manual-business + span{display:block;font-size:.875rem;margin-top:4px}
 
 body[data-view="cards"] .fuel-odometer,body[data-view="cards"] .fuel-liters{min-width:0}
 

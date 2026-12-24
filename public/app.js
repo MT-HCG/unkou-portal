@@ -1,4 +1,4 @@
-import { calculate, monthlyTotals, fuelEconomy, adjustmentText, distanceAdjustmentText } from './calc.js';
+import { calculate, monthlyTotals, fuelEconomy, adjustmentText, distanceAdjustmentText, businessInputText } from './calc.js';
 import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js';
 import { createAuth } from './auth.js';
 
@@ -97,22 +97,24 @@ function render() {
       update(date, fields);
       updateCalculatedCells();
     };
-    if (row.holiday) {
+    {
+      // 休日：従来の holidayBusiness（総走行距離を超えるとエラー）。休日以外：businessInput（超えた分は他の日の私用から按分）
+      const field = row.holiday ? 'holidayBusiness' : 'businessInput';
       const businessInput = document.createElement('input');
       businessInput.type = 'number';
       businessInput.min = '0';
       businessInput.max = '999999999';
       businessInput.step = '1';
       businessInput.inputMode = 'numeric';
-      businessInput.className = 'holiday-business';
+      businessInput.className = row.holiday ? 'holiday-business' : 'manual-business';
       businessInput.placeholder = '自動';
-      businessInput.setAttribute('aria-label', date + ' 休日の業務走行・通勤差引前');
+      businessInput.setAttribute('aria-label', date + (row.holiday ? ' 休日の業務走行・通勤差引前' : ' 業務走行（手入力・通勤差引前）'));
       businessInput.oninput = () => {
         if (!businessInput.validity.valid) {
           status.textContent = '業務走行は0以上の整数を入力してください';
           return;
         }
-        update(date, { holidayBusiness: businessInput.value === '' ? null : businessInput.valueAsNumber });
+        update(date, { [field]: businessInput.value === '' ? null : businessInput.valueAsNumber });
         updateCalculatedCells();
       };
       tr.cells[4].insertBefore(businessInput, tr.cells[4].lastElementChild);
@@ -163,8 +165,9 @@ function updateSummary(mileage) {
   toggle.textContent = '差分調整 ' + (enabled ? 'ON' : 'OFF');
   const adjustmentNote = document.querySelector('#commute-adjustment');
   const distanceAdjustment = mileage.distanceAdjustments?.get(month.value);
-  adjustmentNote.classList.toggle('error', Boolean(adjustment?.remaining || distanceAdjustment?.remaining));
-  adjustmentNote.textContent = [adjustmentText(adjustment, enabled), distanceAdjustmentText(distanceAdjustment)].filter(Boolean).join(' ');
+  const inputAdjustment = mileage.businessInputAdjustments?.get(month.value);
+  adjustmentNote.classList.toggle('error', Boolean(adjustment?.remaining || distanceAdjustment?.remaining || inputAdjustment?.remaining));
+  adjustmentNote.textContent = [businessInputText(inputAdjustment), adjustmentText(adjustment, enabled), distanceAdjustmentText(distanceAdjustment)].filter(Boolean).join(' ');
   const distanceInput = document.querySelector('#distance-adjust');
   if (document.activeElement !== distanceInput) distanceInput.value = data.monthAdjust?.[month.value] ?? '';
   document.querySelector('#fuel-formula').textContent = '私用走行 ÷ 14 km/L × ' +
@@ -178,9 +181,10 @@ function fillCells(tr, values) {
     cell.textContent = values[field] == null ? '—' : number.format(values[field]);
     cell.classList.remove('error');
     if (field === 'business') {
-      const input = tr.cells[4].querySelector('.holiday-business');
+      const input = tr.cells[4].querySelector('.holiday-business, .manual-business');
       if (input) {
-        if (document.activeElement !== input) input.value = data.records[tr.dataset.date]?.holidayBusiness ?? '';
+        const holidayRow = input.classList.contains('holiday-business');
+        if (document.activeElement !== input) input.value = data.records[tr.dataset.date]?.[holidayRow ? 'holidayBusiness' : 'businessInput'] ?? '';
         cell.textContent = values.allocationInvalid
           ? '総走行距離を超えています'
           : values.business == null ? '走行距離の確定待ち' : '計上 ' + number.format(values.business) + ' km';
@@ -193,10 +197,12 @@ function fillCells(tr, values) {
   if (values.shortageAdded) businessCell.textContent = '+' + number.format(values.business) + ' km（差分）';
   const privateCell = tr.cells[6].lastElementChild;
   privateCell.title = [
+    values.manualBusiness ? '業務走行を手入力（私用走行＝総走行距離−業務走行）' : '',
+    values.businessInputDeduction ? '業務走行の手入力で超えた分 ' + number.format(values.businessInputDeduction) + ' kmを按分して差引済み' : '',
     values.distanceDeduction ? '走行距離調整 ' + number.format(values.distanceDeduction) + ' kmを按分して差引済み' : '',
     values.deduction ? '業務の不足分 ' + number.format(values.deduction) + ' kmを差引済み' : ''
   ].filter(Boolean).join('、');
-  if (values.deduction || values.distanceDeduction) privateCell.textContent += ' ※';
+  if (values.deduction || values.distanceDeduction || values.businessInputDeduction) privateCell.textContent += ' ※';
   if (values.invalid && !values.allocationInvalid) {
     const cell = tr.cells[3].lastElementChild;
     cell.textContent = 'メーター値を確認';
@@ -236,11 +242,11 @@ function editDay(date, label) {
   } else {
     business.value = values?.baseBusiness ?? values?.business ?? 0;
     personal.value = values?.basePrivate ?? values?.private ?? 0;
-    automatic.hidden = !row.split && row.holidayBusiness == null;
-    automatic.onclick = () => { update(date, { split: null, holidayBusiness: null }); finish(); };
+    automatic.hidden = !row.split && row.holidayBusiness == null && row.businessInput == null;
+    automatic.onclick = () => { update(date, { split: null, holidayBusiness: null, businessInput: null }); finish(); };
     form.onsubmit = event => {
       event.preventDefault();
-      update(date, { holidayBusiness: null, split: { business: business.valueAsNumber, private: personal.valueAsNumber } });
+      update(date, { holidayBusiness: null, businessInput: null, split: { business: business.valueAsNumber, private: personal.valueAsNumber } });
       finish();
     };
   }
@@ -465,6 +471,8 @@ document.querySelector('#download-excel').onclick = async () => {
     const adjustment = adjustmentText(mileage.commuteAdjustments.get(month.value), data.settings.commuteAdjustment !== false);
     rows.push(['差分調整', data.settings.commuteAdjustment === false ? 'OFF' : 'ON']);
     if (adjustment) rows.push(['通勤調整', adjustment]);
+    const inputAdjustment = businessInputText(mileage.businessInputAdjustments.get(month.value));
+    if (inputAdjustment) rows.push(['業務走行手入力', inputAdjustment]);
     const distanceAdjustment = mileage.distanceAdjustments.get(month.value);
     if (distanceAdjustment) {
       rows.push(['走行距離調整（km）', distanceAdjustment.requested]);

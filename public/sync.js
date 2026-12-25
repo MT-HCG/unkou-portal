@@ -1,7 +1,7 @@
 // 項目単位の保存形式、競合解決（項目ごとの更新時刻）、OneDrive(Graph)連携。
 // 現行の項目名（record:日付:項目 / setting:項目）と検証ルールをそのまま引き継いでいる。
 
-export const RECORD_FIELDS = ['start', 'holiday', 'split', 'note', 'commuteSelected', 'holidayBusiness', 'fuelOdometer', 'fuelLiters'];
+export const RECORD_FIELDS = ['start', 'holiday', 'split', 'note', 'commuteSelected', 'holidayBusiness', 'businessInput', 'fuelOdometer', 'fuelLiters'];
 export const SETTING_FIELDS = ['normal', 'holiday', 'fuelPrice', 'commuteDistance', 'commuteAdjustment'];
 export const DEFAULT_SETTINGS = { normal: 'business', holiday: 'private', fuelPrice: null, commuteDistance: 0, commuteAdjustment: true };
 
@@ -43,7 +43,7 @@ export function validField(key, value) {
   if (record) {
     if (!realDate(record[1])) return false;
     switch (record[2]) {
-      case 'start': case 'holidayBusiness': case 'fuelOdometer': return value === null || isInt(value);
+      case 'start': case 'holidayBusiness': case 'businessInput': case 'fuelOdometer': return value === null || isInt(value);
       case 'holiday': case 'commuteSelected': return typeof value === 'boolean';
       case 'note': return typeof value === 'string' && value.length <= 20000;
       case 'split': return value === null || Boolean(value) && typeof value === 'object' && ['business', 'private'].every(k => isInt(value[k]));
@@ -51,6 +51,8 @@ export function validField(key, value) {
       default: return false;
     }
   }
+  // 以前の版が保存した走行距離調整（month:…:distanceAdjust）は、使わないが読み込みは受け付ける
+  if (/^month:\d{4}-(0[1-9]|1[0-2]):distanceAdjust$/.test(key)) return value === null || isInt(value, 999999);
   if (key === 'setting:normal' || key === 'setting:holiday') return value === 'business' || value === 'private';
   if (key === 'setting:commuteAdjustment') return typeof value === 'boolean';
   if (key === 'setting:commuteDistance') return value === null || isInt(value, 999999);

@@ -175,11 +175,6 @@ function updateSummary(mileage) {
     '・円未満四捨五入';
 }
 
-// 再計算距離＝再計算後の帰着距離 − 通勤距離 − 業務走行距離（業務走行を手入力した日だけ）
-function recalcDistanceOf(values) {
-  return (values.recalcReturning ?? values.returning) - (values.commute ?? 0) - values.business;
-}
-
 function fillCells(tr, values) {
   for (const [column, field] of ['returning', 'business', 'commute', 'private'].entries()) {
     const cell = column === 0 ? tr.cells[3].querySelector('span:not(.mobile-label)') : tr.cells[column + 3].lastElementChild;
@@ -202,14 +197,6 @@ function fillCells(tr, values) {
     returningCell.textContent = number.format(values.recalcReturning) + ' ※';
     returningCell.title = '業務走行の手入力に合わせて再計算（元の値 ' + number.format(values.returning) + ' km）';
   } else returningCell.title = '';
-  let recalcDistance = tr.cells[3].querySelector('.recalc-distance');
-  if (!recalcDistance) {
-    recalcDistance = document.createElement('small');
-    recalcDistance.className = 'recalc-distance';
-    tr.cells[3].append(recalcDistance);
-  }
-  recalcDistance.hidden = !values.manualBusiness;
-  recalcDistance.textContent = values.manualBusiness ? '再計算距離 ' + number.format(recalcDistanceOf(values)) : '';
   let recalcStart = tr.cells[2].querySelector('.recalc-start');
   if (!recalcStart) {
     recalcStart = document.createElement('small');
@@ -498,9 +485,6 @@ document.querySelector('#download-excel').onclick = async () => {
     if (adjustment) rows.push(['通勤調整', adjustment]);
     const inputAdjustment = businessInputText(mileage.businessInputAdjustments.get(month.value));
     if (inputAdjustment) rows.push(['業務走行手入力', inputAdjustment]);
-    const recalcDays = [...mileage].filter(([date, values]) => date.slice(0, 7) === month.value && values.manualBusiness)
-      .map(([date, values]) => date.slice(5).replace('-', '/') + '：' + number.format(recalcDistanceOf(values)));
-    if (recalcDays.length) rows.push(['再計算距離', recalcDays.join('、')]);
     const distanceAdjustment = mileage.distanceAdjustments.get(month.value);
     if (distanceAdjustment) {
       rows.push(['走行距離調整（km）', distanceAdjustment.requested]);

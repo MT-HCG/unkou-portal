@@ -22,7 +22,7 @@ export function calculate(records, settings, distanceAdjust) {
     });
     next = row.start;
   }
-  applyBusinessInputs(result, records);
+  applyBusinessInputs(result, records, settings);
   applyCommute(result, records, settings, distanceAdjust);
   return result;
 }
@@ -43,7 +43,7 @@ function apportion(items, amount) {
 // 業務走行の手入力（records[日付].businessInput、通勤を差し引く前の値。休日は従来の holidayBusiness を使うので対象外）。
 // 入力した値の全部を、同じ月の私用走行（手入力した日も含む）から、各日の私用走行に比例して按分して差し引く（整数km、合計は一致）。
 // 手入力した日の業務走行は入力値になる。私用走行の月合計を超える分は未調整として残す。
-function applyBusinessInputs(result, records) {
+function applyBusinessInputs(result, records, settings) {
   const months = new Map();
   for (const [date, values] of result) {
     const input = records[date]?.businessInput;
@@ -67,22 +67,35 @@ function applyBusinessInputs(result, records) {
       result.get(date).businessInputDeduction = deduction;
     }
     result.businessInputAdjustments.set(monthKey, { requested: group.requested, applied, remaining: group.requested - applied, deductions });
-    recalculateOdometer(result, records, monthKey);
+    recalculateOdometer(result, records, settings, monthKey);
   }
 }
 
 // 手入力の月だけ、日付順に出発時距離・帰着距離を再計算する（保存値は変えず recalcStart / recalcReturning に持つ）。
-// 各日の走行距離（業務＋私用）の増減を累積して、後の日にずらす。月をまたいでは持ち越さない。
-function recalculateOdometer(result, records, monthKey) {
-  let shift = 0;
-  for (const [date, values] of [...result].filter(([date]) => date.slice(0, 7) === monthKey).sort(([a], [b]) => a.localeCompare(b))) {
-    const start = records[date].start;
-    if (shift) values.recalcStart = start + shift;
-    if (values.invalid || values.returning == null) continue;
-    const delta = values.business + values.private - values.totalDistance;
-    if (shift + delta) values.recalcReturning = values.returning + shift + delta;
-    shift += delta;
-  }
+// 手入力した日：出発距離 ＝ その日の元の帰着距離 ＋ 通勤距離 ＋ 手入力した業務走行。その値が前日の帰着距離になる。
+//               その日の帰着距離 ＝ 出発距離 ＋ 差引後の私用走行。
+// 手入力していない日：出発距離 ＝ 前日の（再計算後の）帰着距離、帰着距離 ＝ 出発距離 ＋ 業務走行 ＋ 差引後の私用走行。
+// 月をまたいでは持ち越さない（月の最初の日は元の出発距離から始める）。
+function recalculateOdometer(result, records, settings, monthKey) {
+  const days = [...result].filter(([date]) => date.slice(0, 7) === monthKey).sort(([a], [b]) => a.localeCompare(b));
+  const startOf = [];
+  const returnOf = [];
+  days.forEach(([date, values], i) => {
+    const original = records[date].start;
+    const determined = !values.invalid && values.returning != null;
+    if (values.manualBusiness) {
+      const commute = records[date].commuteSelected ? settings.commuteDistance ?? 0 : 0;
+      startOf[i] = values.returning + commute + records[date].businessInput;
+      if (i > 0) returnOf[i - 1] = startOf[i];
+    } else {
+      startOf[i] = i > 0 && returnOf[i - 1] != null ? returnOf[i - 1] : original;
+    }
+    if (determined) returnOf[i] = startOf[i] + (values.manualBusiness ? 0 : values.business) + values.private;
+  });
+  days.forEach(([date, values], i) => {
+    if (startOf[i] !== records[date].start) values.recalcStart = startOf[i];
+    if (returnOf[i] != null && returnOf[i] !== values.returning) values.recalcReturning = returnOf[i];
+  });
 }
 
 export function applyCommute(result, records, settings, distanceAdjust) {

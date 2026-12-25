@@ -99,25 +99,35 @@ console.log('distance.test: OK');
   const a = r.businessInputAdjustments.get('2026-12');
   assert.deepEqual({ requested: a.requested, applied: a.applied, remaining: a.remaining }, { requested: 30, applied: 30, remaining: 0 });
   assert.equal(sum(r), 30);
-  // 再計算：2日目の出発 ＝ 帰着1030（変更しない）＋通勤0＋業務30 ＝ 1060、それが1日目の帰着。他の日は変えない
-  assert.equal(r.get('2026-12-01').recalcStart, undefined);
-  assert.equal(r.get('2026-12-01').recalcReturning, 1060);
+  // 再計算：2日目の出発 ＝ 帰着1030（変更しない）＋通勤0＋業務30 ＝ 1060。1日目の帰着 ＝ 1060、出発 ＝ 1060＋私用5＋業務0 ＝ 1065
   assert.equal(r.get('2026-12-02').recalcStart, 1060);
   assert.equal(r.get('2026-12-02').recalcReturning, undefined);   // 手入力した日の帰着は変更しない
-  assert.equal(r.get('2026-12-03').recalcStart, undefined);
-  assert.equal(r.get('2026-12-03').recalcReturning, undefined);
-  assert.equal(r.get('2026-12-04').recalcStart, undefined);
-  // 通勤を選んだ日：出発 ＝ 帰着 ＋ 通勤 ＋ 業務
+  assert.equal(r.get('2026-12-01').recalcReturning, 1060);
+  assert.equal(r.get('2026-12-01').recalcStart, 1065);
+  for (const d of ['03', '04', '05']) {                            // 手入力した日より後は変えない
+    assert.equal(r.get('2026-12-' + d).recalcStart, undefined);
+    assert.equal(r.get('2026-12-' + d).recalcReturning, undefined);
+  }
+  // 通勤を選んだ日：出発 ＝ 帰着 ＋ 通勤 ＋ 業務。前の日の出発は、通勤を選んでいなければ私用を足す
   r = calculate(mk({ 2: { businessInput: 30, commuteSelected: true } }), { ...s, commuteDistance: 20 });
   assert.equal(r.get('2026-12-02').recalcStart, 1030 + 20 + 30);
   assert.equal(r.get('2026-12-01').recalcReturning, 1080);
-  // 手入力が連続する日：後の日の出発が前日の帰着になるのは、前日が手入力でないときだけ
+  assert.equal(r.get('2026-12-01').recalcStart, 1085);
+  // 前の日が通勤の日：通勤距離を足す（私用は足さない）
+  r = calculate(mk({ 1: { commuteSelected: true }, 2: { businessInput: 30 } }), { ...s, commuteDistance: 20 });
+  assert.equal(r.get('2026-12-01').recalcStart, 1060 + 20);
+  // 遡って月の最初の日まで：3日目に手入力 → 2日目 → 1日目
+  r = calculate(mk({ 3: { businessInput: 30 } }), s);              // 私用 10,20,30 に30按分 → 5,10,15
+  assert.equal(r.get('2026-12-03').recalcStart, 1060 + 30);          // 3日目の帰着（=12/4出発）1060 ＋ 30
+  assert.equal(r.get('2026-12-02').recalcReturning, 1090);
+  assert.equal(r.get('2026-12-02').recalcStart, 1090 + 10);
+  assert.equal(r.get('2026-12-01').recalcReturning, 1100);
+  assert.equal(r.get('2026-12-01').recalcStart, 1105);
+  // 手入力が連続する日：手入力した日の帰着は変更しない
   r = calculate(mk({ 1: { businessInput: 5 }, 2: { businessInput: 30 } }), s);
   assert.equal(r.get('2026-12-01').recalcReturning, undefined);
-  assert.equal(r.get('2026-12-02').recalcStart, 1060);
-  // 月の最初の日に手入力：前日（前月）の帰着は変えない
-  r = calculate(mk({ 1: { businessInput: 5 } }), s);
   assert.equal(r.get('2026-12-01').recalcStart, 1010 + 5);
+  assert.equal(r.get('2026-12-02').recalcStart, 1060);
 
   // 端数：2日目に10 → 私用 10,20,30 に 10km → 1.67, 3.33, 5 → 2, 3, 5
   r = calculate(mk({ 2: { businessInput: 10 } }), s);

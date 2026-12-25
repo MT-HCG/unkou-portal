@@ -71,19 +71,28 @@ function applyBusinessInputs(result, records, settings) {
   }
 }
 
-// 手入力した日だけ出発距離を再計算する（保存値は変えず recalcStart / recalcReturning に持つ）。
-// 出発距離 ＝ その日の帰着距離（変更しない）＋ 通勤距離 ＋ 手入力した業務走行。
-// その値が前日の帰着距離になる（前日も手入力した日なら、その日の帰着距離は変更しない）。他の日は変えない。
+// 業務走行を手入力した日から月の最初の日まで遡って、出発距離・帰着距離を再計算する
+// （保存値は変えず recalcStart / recalcReturning に持つ）。
+// 手入力した日：出発距離 ＝ その日の帰着距離（変更しない）＋ 通勤距離 ＋ 手入力した業務走行。
+// その前の日：帰着距離 ＝ 後の日の出発距離、出発距離 ＝ その帰着距離 ＋ 通勤距離（通勤を選んでいない日は私用走行）＋ その日の業務走行。
+// 手入力した日より後の日、前の月の日は変えない。
 function recalculateOdometer(result, records, settings, monthKey) {
   const days = [...result].filter(([date]) => date.slice(0, 7) === monthKey).sort(([a], [b]) => a.localeCompare(b));
-  days.forEach(([date, values], i) => {
-    if (!values.manualBusiness) return;
-    const commute = records[date].commuteSelected ? settings.commuteDistance ?? 0 : 0;
-    const start = values.returning + commute + records[date].businessInput;
-    values.recalcStart = start;
-    const previous = days[i - 1]?.[1];
-    if (previous && !previous.manualBusiness && !previous.invalid && previous.returning != null) previous.recalcReturning = start;
-  });
+  let carry = null;
+  for (let i = days.length - 1; i >= 0; i--) {
+    const [date, values] = days[i];
+    const record = records[date];
+    const commute = record.commuteSelected ? settings.commuteDistance ?? 0 : 0;
+    if (values.manualBusiness) {
+      carry = values.returning + commute + record.businessInput;
+      values.recalcStart = carry;
+    } else if (carry != null) {
+      if (values.invalid || values.returning == null) { carry = null; continue; }
+      values.recalcReturning = carry;
+      carry += (record.commuteSelected ? commute : values.private) + values.business;
+      values.recalcStart = carry;
+    }
+  }
 }
 
 export function applyCommute(result, records, settings, distanceAdjust) {

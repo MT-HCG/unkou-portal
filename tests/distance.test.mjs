@@ -99,20 +99,25 @@ console.log('distance.test: OK');
   const a = r.businessInputAdjustments.get('2026-12');
   assert.deepEqual({ requested: a.requested, applied: a.applied, remaining: a.remaining }, { requested: 30, applied: 30, remaining: 0 });
   assert.equal(sum(r), 30);
-  // 再計算：2日目の出発 ＝ 元の帰着1030＋通勤0＋業務30 ＝ 1060、それが1日目の帰着。2日目の帰着 ＝ 1060＋私用10 ＝ 1070、以降その分ずらす
+  // 再計算：2日目の出発 ＝ 帰着1030（変更しない）＋通勤0＋業務30 ＝ 1060、それが1日目の帰着。他の日は変えない
   assert.equal(r.get('2026-12-01').recalcStart, undefined);
   assert.equal(r.get('2026-12-01').recalcReturning, 1060);
   assert.equal(r.get('2026-12-02').recalcStart, 1060);
-  assert.equal(r.get('2026-12-02').recalcReturning, 1070);
-  assert.equal(r.get('2026-12-03').recalcStart, 1070);
-  assert.equal(r.get('2026-12-03').recalcReturning, 1085);      // 1070 + 私用15
-  assert.equal(r.get('2026-12-04').recalcStart, 1085);          // 12/4は業務10（自動）→ 帰着 1095
-  assert.equal(r.get('2026-12-04').recalcReturning, 1095);
-  assert.equal(r.get('2026-12-05').recalcStart, 1095);
-  // 通勤を選んだ日：出発 ＝ 元の帰着 ＋ 通勤 ＋ 業務
+  assert.equal(r.get('2026-12-02').recalcReturning, undefined);   // 手入力した日の帰着は変更しない
+  assert.equal(r.get('2026-12-03').recalcStart, undefined);
+  assert.equal(r.get('2026-12-03').recalcReturning, undefined);
+  assert.equal(r.get('2026-12-04').recalcStart, undefined);
+  // 通勤を選んだ日：出発 ＝ 帰着 ＋ 通勤 ＋ 業務
   r = calculate(mk({ 2: { businessInput: 30, commuteSelected: true } }), { ...s, commuteDistance: 20 });
   assert.equal(r.get('2026-12-02').recalcStart, 1030 + 20 + 30);
   assert.equal(r.get('2026-12-01').recalcReturning, 1080);
+  // 手入力が連続する日：後の日の出発が前日の帰着になるのは、前日が手入力でないときだけ
+  r = calculate(mk({ 1: { businessInput: 5 }, 2: { businessInput: 30 } }), s);
+  assert.equal(r.get('2026-12-01').recalcReturning, undefined);
+  assert.equal(r.get('2026-12-02').recalcStart, 1060);
+  // 月の最初の日に手入力：前日（前月）の帰着は変えない
+  r = calculate(mk({ 1: { businessInput: 5 } }), s);
+  assert.equal(r.get('2026-12-01').recalcStart, 1010 + 5);
 
   // 端数：2日目に10 → 私用 10,20,30 に 10km → 1.67, 3.33, 5 → 2, 3, 5
   r = calculate(mk({ 2: { businessInput: 10 } }), s);

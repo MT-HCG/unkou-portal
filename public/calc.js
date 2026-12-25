@@ -71,30 +71,18 @@ function applyBusinessInputs(result, records, settings) {
   }
 }
 
-// 手入力の月だけ、日付順に出発時距離・帰着距離を再計算する（保存値は変えず recalcStart / recalcReturning に持つ）。
-// 手入力した日：出発距離 ＝ その日の元の帰着距離 ＋ 通勤距離 ＋ 手入力した業務走行。その値が前日の帰着距離になる。
-//               その日の帰着距離 ＝ 出発距離 ＋ 差引後の私用走行。
-// 手入力していない日：出発距離 ＝ 前日の（再計算後の）帰着距離、帰着距離 ＝ 出発距離 ＋ 業務走行 ＋ 差引後の私用走行。
-// 月をまたいでは持ち越さない（月の最初の日は元の出発距離から始める）。
+// 手入力した日だけ出発距離を再計算する（保存値は変えず recalcStart / recalcReturning に持つ）。
+// 出発距離 ＝ その日の帰着距離（変更しない）＋ 通勤距離 ＋ 手入力した業務走行。
+// その値が前日の帰着距離になる（前日も手入力した日なら、その日の帰着距離は変更しない）。他の日は変えない。
 function recalculateOdometer(result, records, settings, monthKey) {
   const days = [...result].filter(([date]) => date.slice(0, 7) === monthKey).sort(([a], [b]) => a.localeCompare(b));
-  const startOf = [];
-  const returnOf = [];
   days.forEach(([date, values], i) => {
-    const original = records[date].start;
-    const determined = !values.invalid && values.returning != null;
-    if (values.manualBusiness) {
-      const commute = records[date].commuteSelected ? settings.commuteDistance ?? 0 : 0;
-      startOf[i] = values.returning + commute + records[date].businessInput;
-      if (i > 0) returnOf[i - 1] = startOf[i];
-    } else {
-      startOf[i] = i > 0 && returnOf[i - 1] != null ? returnOf[i - 1] : original;
-    }
-    if (determined) returnOf[i] = startOf[i] + (values.manualBusiness ? 0 : values.business) + values.private;
-  });
-  days.forEach(([date, values], i) => {
-    if (startOf[i] !== records[date].start) values.recalcStart = startOf[i];
-    if (returnOf[i] != null && returnOf[i] !== values.returning) values.recalcReturning = returnOf[i];
+    if (!values.manualBusiness) return;
+    const commute = records[date].commuteSelected ? settings.commuteDistance ?? 0 : 0;
+    const start = values.returning + commute + records[date].businessInput;
+    values.recalcStart = start;
+    const previous = days[i - 1]?.[1];
+    if (previous && !previous.manualBusiness && !previous.invalid && previous.returning != null) previous.recalcReturning = start;
   });
 }
 

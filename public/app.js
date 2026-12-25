@@ -1,6 +1,6 @@
-import { calculate, monthlyTotals, fuelEconomy, adjustmentText, businessInputText } from './calc.js?v=1225e';
-import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js?v=1225e';
-import { createAuth } from './auth.js?v=1225e';
+import { calculate, monthlyTotals, fuelEconomy, adjustmentText, businessInputText } from './calc.js?v=1225f';
+import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js?v=1225f';
+import { createAuth } from './auth.js?v=1225f';
 
 const config = window.APP_CONFIG ?? {};
 // github.io は同じドメインを他のアプリ（炎上・懲戒など）と共有するため、保存キーには専用の接頭辞を付ける。
@@ -107,7 +107,7 @@ function render() {
       businessInput.step = '1';
       businessInput.inputMode = 'numeric';
       businessInput.className = row.holiday ? 'holiday-business' : 'manual-business';
-      businessInput.placeholder = '自動';
+      businessInput.placeholder = row.holiday ? '自動' : '—';
       businessInput.setAttribute('aria-label', date + (row.holiday ? ' 休日の業務走行・通勤差引前' : ' 業務走行（手入力・通勤とは別に加算）'));
       businessInput.oninput = () => {
         if (!businessInput.validity.valid) {
@@ -186,10 +186,17 @@ function fillCells(tr, values) {
       if (input) {
         const holidayRow = input.classList.contains('holiday-business');
         if (document.activeElement !== input) input.value = data.records[tr.dataset.date]?.[holidayRow ? 'holidayBusiness' : 'businessInput'] ?? '';
-        cell.textContent = values.allocationInvalid
-          ? '総走行距離を超えています'
-          : values.business == null ? '走行距離の確定待ち' : '計上 ' + number.format(values.business) + ' km';
-        cell.classList.toggle('error', Boolean(values.allocationInvalid));
+        if (holidayRow) {
+          cell.textContent = values.allocationInvalid
+            ? '総走行距離を超えています'
+            : values.business == null ? '走行距離の確定待ち' : '計上 ' + number.format(values.business) + ' km';
+          cell.classList.toggle('error', Boolean(values.allocationInvalid));
+        } else {
+          // 休日以外：自動計算の業務走行は入力欄の中に（薄く）表示し、手入力した値は濃く表示する
+          input.placeholder = values.business == null ? '—' : number.format(values.business);
+          cell.textContent = '';
+          cell.hidden = true;
+        }
       }
     }
   }
@@ -452,7 +459,7 @@ document.querySelector('#download-excel').onclick = async () => {
   const button = document.querySelector('#download-excel');
   button.disabled = true;
   try {
-    const { createWorkbook } = await import('./excel.js?v=1225e');
+    const { createWorkbook } = await import('./excel.js?v=1225f');
     const mileage = calculate(data.records, data.settings);
     const rows = [['日にち', '休日', '出発時距離（km）', '帰着距離（km）', '業務走行（km）', '通勤（km）', '私用走行（km）', '給油時走行距離（km）', '給油量（L）', '備考']];
     const [year, selectedMonth] = month.value.split('-').map(Number);

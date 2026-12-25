@@ -214,3 +214,7 @@ dialog .data-section .actions{justify-content:flex-start}
 
 /* 業務走行の手入力による再計算後の出発時距離 */
 .recalc-start{display:block;margin-top:2px;font-size:.8rem;color:#42566f}
+
+/* 休日以外の業務走行：自動計算の値は入力欄の中に表示、手入力した値は青で強調 */
+.manual-business::placeholder{color:#17283d;opacity:1;font-weight:600}
+.manual-business:not(:placeholder-shown){border-color:#1553a8;background:#eef4ff;color:#1553a8;font-weight:700}

@@ -1,6 +1,6 @@
-import { calculate, monthlyTotals, fuelEconomy, adjustmentText } from './calc.js';
-import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js';
-import { createAuth } from './auth.js';
+import { calculate, monthlyTotals, fuelEconomy, adjustmentText } from './calc.js?v=1225b';
+import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js?v=1225b';
+import { createAuth } from './auth.js?v=1225b';
 
 const config = window.APP_CONFIG ?? {};
 // github.io は同じドメインを他のアプリ（炎上・懲戒など）と共有するため、保存キーには専用の接頭辞を付ける。
@@ -428,7 +428,7 @@ document.querySelector('#download-excel').onclick = async () => {
   const button = document.querySelector('#download-excel');
   button.disabled = true;
   try {
-    const { createWorkbook } = await import('./excel.js');
+    const { createWorkbook } = await import('./excel.js?v=1225b');
     const mileage = calculate(data.records, data.settings);
     const rows = [['日にち', '休日', '出発時距離（km）', '帰着距離（km）', '業務走行（km）', '通勤（km）', '私用走行（km）', '給油時走行距離（km）', '給油量（L）', '備考']];
     const [year, selectedMonth] = month.value.split('-').map(Number);

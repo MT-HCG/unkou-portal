@@ -1,6 +1,6 @@
-import { calculate, monthlyTotals, fuelEconomy, adjustmentText, businessInputText } from './calc.js?v=1225c';
-import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js?v=1225c';
-import { createAuth } from './auth.js?v=1225c';
+import { calculate, monthlyTotals, fuelEconomy, adjustmentText, businessInputText } from './calc.js?v=1225d';
+import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js?v=1225d';
+import { createAuth } from './auth.js?v=1225d';
 
 const config = window.APP_CONFIG ?? {};
 // github.io は同じドメインを他のアプリ（炎上・懲戒など）と共有するため、保存キーには専用の接頭辞を付ける。
@@ -166,7 +166,11 @@ function updateSummary(mileage) {
   const inputAdjustment = mileage.businessInputAdjustments?.get(month.value);
   const adjustmentNote = document.querySelector('#commute-adjustment');
   adjustmentNote.classList.toggle('error', Boolean(adjustment?.remaining || inputAdjustment?.remaining));
-  adjustmentNote.textContent = [businessInputText(inputAdjustment), adjustmentText(adjustment, enabled)].filter(Boolean).join(' ');
+  // 説明書きは出さず、私用走行が足りないときの警告だけを出す
+  adjustmentNote.textContent = [
+    inputAdjustment?.remaining ? '業務走行の手入力：私用走行が不足しています。未調整 ' + number.format(inputAdjustment.remaining) + ' km' : '',
+    adjustment?.remaining ? '通勤の差分調整：私用走行が不足しています。未調整 ' + number.format(adjustment.remaining) + ' km' : ''
+  ].filter(Boolean).join(' ／ ');
   document.querySelector('#fuel-formula').textContent = '私用走行 ÷ 14 km/L × ' +
     (data.settings.fuelPrice == null ? 'ガソリン単価（設定から入力）' : number.format(data.settings.fuelPrice) + ' 円/L') +
     '・円未満四捨五入';
@@ -448,7 +452,7 @@ document.querySelector('#download-excel').onclick = async () => {
   const button = document.querySelector('#download-excel');
   button.disabled = true;
   try {
-    const { createWorkbook } = await import('./excel.js?v=1225c');
+    const { createWorkbook } = await import('./excel.js?v=1225d');
     const mileage = calculate(data.records, data.settings);
     const rows = [['日にち', '休日', '出発時距離（km）', '帰着距離（km）', '業務走行（km）', '通勤（km）', '私用走行（km）', '給油時走行距離（km）', '給油量（L）', '備考']];
     const [year, selectedMonth] = month.value.split('-').map(Number);

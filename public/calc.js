@@ -1,6 +1,6 @@
 // 計算ロジック。現行（ChatGPT版 公開版19）の app.js から関数本体を変更せずに移したもの。
 // 現行との一致は tests/equivalence.mjs で確認する。
-export function calculate(records, settings, distanceAdjust) {
+export function calculate(records, settings) {
   const result = new Map();
   let next;
   for (const date of Object.keys(records).sort().reverse()) {
@@ -22,80 +22,11 @@ export function calculate(records, settings, distanceAdjust) {
     });
     next = row.start;
   }
-  applyBusinessInputs(result, records, settings);
-  applyCommute(result, records, settings, distanceAdjust);
+  applyCommute(result, records, settings);
   return result;
 }
 
-// distanceAdjust: { 'YYYY-MM': km } 月ごとの走行距離調整。私用走行から、各日の元の私用走行に比例して按分して差し引く。
-// 整数kmの按分（最大剰余法）。items: [{date, weight}]。合計がちょうど amount になる（amount <= weight合計）。
-// 端数は小数部の大きい日から1kmずつ多く配り、同じなら weight の大きい日、さらに同じなら日付が早い日。
-function apportion(items, amount) {
-  const total = items.reduce((sum, item) => sum + item.weight, 0);
-  const shares = items.map(item => ({ ...item, share: Math.floor(amount * item.weight / total), fraction: amount * item.weight % total }));
-  let left = amount - shares.reduce((sum, item) => sum + item.share, 0);
-  for (const item of [...shares].sort((a, b) => b.fraction - a.fraction || b.weight - a.weight || a.date.localeCompare(b.date))) {
-    if (left > 0 && item.fraction > 0) { item.share++; left--; }
-  }
-  return shares.filter(item => item.share > 0).sort((a, b) => a.date.localeCompare(b.date)).map(({ date, share }) => ({ date, deduction: share }));
-}
-
-// 業務走行の手入力（records[日付].businessInput、通勤を差し引く前の値。休日は従来の holidayBusiness を使うので対象外）。
-// 入力した値の全部を、同じ月の私用走行（手入力した日も含む）から、各日の私用走行に比例して按分して差し引く（整数km、合計は一致）。
-// 手入力した日の業務走行は入力値になる。私用走行の月合計を超える分は未調整として残す。
-function applyBusinessInputs(result, records, settings) {
-  const months = new Map();
-  for (const [date, values] of result) {
-    const input = records[date]?.businessInput;
-    if (input == null || records[date].holiday || values.invalid || values.returning == null) continue;
-    values.manualBusiness = true;
-    values.business = input;
-    const monthKey = date.slice(0, 7);
-    if (!months.has(monthKey)) months.set(monthKey, { requested: 0 });
-    months.get(monthKey).requested += input;
-  }
-  result.businessInputAdjustments = new Map();
-  for (const [monthKey, group] of months) {
-    const targets = [...result]
-      .filter(([date, values]) => date.slice(0, 7) === monthKey && !values.invalid && values.returning != null && values.private > 0)
-      .map(([date, values]) => ({ date, weight: values.private }));
-    const available = targets.reduce((sum, item) => sum + item.weight, 0);
-    const applied = Math.min(group.requested, available);
-    const deductions = applied > 0 ? apportion(targets, applied) : [];
-    for (const { date, deduction } of deductions) {
-      result.get(date).private -= deduction;
-      result.get(date).businessInputDeduction = deduction;
-    }
-    result.businessInputAdjustments.set(monthKey, { requested: group.requested, applied, remaining: group.requested - applied, deductions });
-    recalculateOdometer(result, records, settings, monthKey);
-  }
-}
-
-// 業務走行を手入力した日から月の最初の日まで遡って、出発距離・帰着距離を再計算する
-// （保存値は変えず recalcStart / recalcReturning に持つ）。
-// 手入力した日：出発距離 ＝ その日の帰着距離（変更しない）＋ 通勤距離 ＋ 手入力した業務走行。
-// その前の日：帰着距離 ＝ 後の日の出発距離、出発距離 ＝ その帰着距離 ＋ 通勤距離（通勤を選んでいない日は私用走行）＋ その日の業務走行。
-// 手入力した日より後の日、前の月の日は変えない。
-function recalculateOdometer(result, records, settings, monthKey) {
-  const days = [...result].filter(([date]) => date.slice(0, 7) === monthKey).sort(([a], [b]) => a.localeCompare(b));
-  let carry = null;
-  for (let i = days.length - 1; i >= 0; i--) {
-    const [date, values] = days[i];
-    const record = records[date];
-    const commute = record.commuteSelected ? settings.commuteDistance ?? 0 : 0;
-    if (values.manualBusiness) {
-      carry = values.returning + commute + record.businessInput;
-      values.recalcStart = carry;
-    } else if (carry != null) {
-      if (values.invalid || values.returning == null) { carry = null; continue; }
-      values.recalcReturning = carry;
-      carry += (record.commuteSelected ? commute : values.private) + values.business;
-      values.recalcStart = carry;
-    }
-  }
-}
-
-export function applyCommute(result, records, settings, distanceAdjust) {
+export function applyCommute(result, records, settings) {
   const dailyCommute = settings.commuteDistance ?? 0;
   const enabled = settings.commuteAdjustment !== false;
   const months = new Map();
@@ -119,7 +50,6 @@ export function applyCommute(result, records, settings, distanceAdjust) {
     group.shortage += shortage;
     if (values.private > 0) group.targets.push({ date, values });
   }
-  applyDistanceAdjustments(result, months, distanceAdjust);
   result.commuteAdjustments = new Map();
   for (const [monthKey, group] of months) {
     let remaining = enabled ? group.shortage : 0;
@@ -127,7 +57,6 @@ export function applyCommute(result, records, settings, distanceAdjust) {
     group.targets.sort((a, b) => b.values.basePrivate - a.values.basePrivate || a.date.localeCompare(b.date));
     for (const {date, values} of group.targets) {
       if (!remaining) break;
-      if (values.private <= 0) continue;
       const deduction = Math.min(remaining, values.private);
       values.private -= deduction;
       values.deduction = deduction;
@@ -139,30 +68,6 @@ export function applyCommute(result, records, settings, distanceAdjust) {
       deduction: enabled ? group.shortage - remaining : 0,
       remaining, deductions, added: enabled ? 0 : group.shortage
     });
-  }
-}
-
-// 走行距離調整：整数kmで按分する。端数は小数部の大きい日から1kmずつ多く差し引き、合計が入力値と一致するようにする
-// （同じ大きさなら、元の私用走行が多い日、日付が早い日の順）。私用走行の月合計を超える分は未調整として残す。
-function applyDistanceAdjustments(result, months, distanceAdjust) {
-  result.distanceAdjustments = new Map();
-  const requests = new Map(Object.entries(distanceAdjust ?? {}).filter(([, km]) => Number.isSafeInteger(km) && km > 0));
-  for (const monthKey of new Set([...months.keys(), ...requests.keys()])) {
-    const requested = requests.get(monthKey);
-    if (!requested) continue;
-    const targets = months.get(monthKey)?.targets ?? [];
-    const base = targets.reduce((sum, { values }) => sum + values.basePrivate, 0);
-    const applied = Math.min(requested, base);
-    const deductions = [];
-    if (applied > 0) {
-      deductions.push(...apportion(targets.map(({ date, values }) => ({ date, weight: values.basePrivate })), applied));
-      for (const { date, deduction } of deductions) {
-        const values = result.get(date);
-        values.private -= deduction;
-        values.distanceDeduction = deduction;
-      }
-    }
-    result.distanceAdjustments.set(monthKey, { requested, applied, remaining: requested - applied, deductions });
   }
 }
 
@@ -205,22 +110,6 @@ export function fuelEconomy(records, selectedMonth) {
 }
 
 const number = new Intl.NumberFormat('ja-JP');
-
-// 業務走行手入力の説明文。手入力がなければ空文字。
-export function businessInputText(adjustment) {
-  if (!adjustment?.requested) return '';
-  return '業務走行の手入力 ' + number.format(adjustment.requested) + ' km：私用走行から ' + number.format(adjustment.applied) + ' km按分して差引済み' +
-    (adjustment.deductions.length ? '（' + adjustment.deductions.map(item => item.date.slice(5).replace('-', '/') + '：' + number.format(item.deduction) + ' km').join('、') + '）' : '') + '。' +
-    (adjustment.remaining ? '私用走行が不足しています。未調整 ' + number.format(adjustment.remaining) + ' km。' : '') + '出発時距離・帰着距離は再計算して表示しています。';
-}
-
-// 走行距離調整の説明文（画面とExcelで共通）。調整がなければ空文字。
-export function distanceAdjustmentText(adjustment) {
-  if (!adjustment?.requested) return '';
-  return '走行距離調整 ' + number.format(adjustment.requested) + ' km：私用走行から ' + number.format(adjustment.applied) + ' km按分して差引済み' +
-    (adjustment.deductions.length ? '（' + adjustment.deductions.map(item => item.date.slice(5).replace('-', '/') + '：' + number.format(item.deduction) + ' km').join('、') + '）' : '') + '。' +
-    (adjustment.remaining ? '私用走行が不足しています。未調整 ' + number.format(adjustment.remaining) + ' km。' : '');
-}
 
 // 画面とExcelで共通の「通勤調整」説明文（現行 updateSummary 内の文言をそのまま関数化）。
 export function adjustmentText(adjustment, enabled) {

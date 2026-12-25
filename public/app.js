@@ -1,6 +1,6 @@
-import { calculate, monthlyTotals, fuelEconomy, adjustmentText, businessInputText } from './calc.js?v=1225d';
-import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js?v=1225d';
-import { createAuth } from './auth.js?v=1225d';
+import { calculate, monthlyTotals, fuelEconomy, adjustmentText, businessInputText } from './calc.js?v=1225e';
+import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js?v=1225e';
+import { createAuth } from './auth.js?v=1225e';
 
 const config = window.APP_CONFIG ?? {};
 // github.io は同じドメインを他のアプリ（炎上・懲戒など）と共有するため、保存キーには専用の接頭辞を付ける。
@@ -98,7 +98,7 @@ function render() {
       updateCalculatedCells();
     };
     {
-      // 休日：従来の holidayBusiness（総走行距離を超えるとエラー）。休日以外：businessInput（超えた分は他の日の私用から按分）
+      // 休日：従来の holidayBusiness（総走行距離を超えるとエラー）。休日以外：businessInput（手入力した業務走行。通勤とは別に加算）
       const field = row.holiday ? 'holidayBusiness' : 'businessInput';
       const businessInput = document.createElement('input');
       businessInput.type = 'number';
@@ -108,7 +108,7 @@ function render() {
       businessInput.inputMode = 'numeric';
       businessInput.className = row.holiday ? 'holiday-business' : 'manual-business';
       businessInput.placeholder = '自動';
-      businessInput.setAttribute('aria-label', date + (row.holiday ? ' 休日の業務走行・通勤差引前' : ' 業務走行（手入力・通勤差引前）'));
+      businessInput.setAttribute('aria-label', date + (row.holiday ? ' 休日の業務走行・通勤差引前' : ' 業務走行（手入力・通勤とは別に加算）'));
       businessInput.oninput = () => {
         if (!businessInput.validity.valid) {
           status.textContent = '業務走行は0以上の整数を入力してください';
@@ -211,7 +211,7 @@ function fillCells(tr, values) {
   if (values.shortageAdded) businessCell.textContent = '+' + number.format(values.business) + ' km（差分）';
   const privateCell = tr.cells[6].lastElementChild;
   privateCell.title = [
-    values.businessInputDeduction ? '業務走行の手入力 ' + number.format(values.businessInputDeduction) + ' km分を按分して差引済み' : '',
+    values.businessInputDeduction ? '業務走行の手入力のため ' + number.format(values.businessInputDeduction) + ' kmを差引済み' : '',
     values.deduction ? '業務の不足分 ' + number.format(values.deduction) + ' kmを差引済み' : ''
   ].filter(Boolean).join('、');
   if (values.deduction || values.businessInputDeduction) privateCell.textContent += ' ※';
@@ -452,7 +452,7 @@ document.querySelector('#download-excel').onclick = async () => {
   const button = document.querySelector('#download-excel');
   button.disabled = true;
   try {
-    const { createWorkbook } = await import('./excel.js?v=1225d');
+    const { createWorkbook } = await import('./excel.js?v=1225e');
     const mileage = calculate(data.records, data.settings);
     const rows = [['日にち', '休日', '出発時距離（km）', '帰着距離（km）', '業務走行（km）', '通勤（km）', '私用走行（km）', '給油時走行距離（km）', '給油量（L）', '備考']];
     const [year, selectedMonth] = month.value.split('-').map(Number);

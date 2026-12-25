@@ -14,7 +14,7 @@ const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
 const pick = n => Math.floor(rnd() * n);
 const norm = value => JSON.parse(JSON.stringify(value ?? null)); // 別realm(vm)のオブジェクトと比べるためJSON化
 const plain = result => norm({
-  rows: [...result].map(([k, v]) => [k, v]),
+  rows: [...result].map(([k, v]) => { const { allocationInvalid, ...rest } = v; return [k, rest]; }),  // 休日入力の統合で廃止した allocationInvalid（常に false）は比較から除く
   adjustments: [...result.commuteAdjustments].map(([k, v]) => [k, v])
 });
 
@@ -30,7 +30,7 @@ for (let n = 0; n < 3000; n++) {
       if (rnd() < 0.3) row.holiday = true;
       if (rnd() < 0.5) row.commuteSelected = true;
       if (rnd() < 0.1) row.split = { business: pick(80), private: pick(80) };
-      if (row.holiday && rnd() < 0.15) row.holidayBusiness = pick(100);
+      // 休日の業務走行入力は「業務手入力」に統合したため、原版との一致対象外
       if (rnd() < 0.15) { row.fuelOdometer = meter + pick(50); row.fuelLiters = pick(6000) / 100; }
       records[monthKey + '-' + String(day).padStart(2, '0')] = row;
     }

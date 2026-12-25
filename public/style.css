@@ -37,7 +37,8 @@ body[data-view="cards"] tr{
  grid-template-areas:
   "date date date holiday holiday holiday"
   "departure departure departure arrival arrival arrival"
-  "business business commute commute personal personal"
+  "business business bizinput bizinput bizinput bizinput"
+  "commute commute commute personal personal personal"
   "fuel-meter fuel-meter fuel-meter fuel-volume fuel-volume fuel-volume"
   "note note note note note note";
  gap:8px 10px;
@@ -54,23 +55,23 @@ body[data-view="cards"] td:nth-child(2){grid-area:holiday;flex-direction:row;jus
 body[data-view="cards"] td:nth-child(3){grid-area:departure}
 body[data-view="cards"] td:nth-child(4){grid-area:arrival}
 body[data-view="cards"] td:nth-child(5){grid-area:business}
-body[data-view="cards"] td:nth-child(6){grid-area:commute}
-body[data-view="cards"] td:nth-child(7){grid-area:personal}
-body[data-view="cards"] td:nth-child(8){grid-area:fuel-meter}
-body[data-view="cards"] td:nth-child(9){grid-area:fuel-volume}
-body[data-view="cards"] td:nth-child(10){grid-area:note}
+body[data-view="cards"] td:nth-child(6){grid-area:bizinput}
+body[data-view="cards"] td:nth-child(7){grid-area:commute}
+body[data-view="cards"] td:nth-child(8){grid-area:personal}
+body[data-view="cards"] td:nth-child(9){grid-area:fuel-meter}
+body[data-view="cards"] td:nth-child(10){grid-area:fuel-volume}
+body[data-view="cards"] td:nth-child(11){grid-area:note}
 body[data-view="cards"] .mobile-label{display:block;font-size:.875rem;font-weight:600;line-height:1.4;color:#42566f}
 body[data-view="cards"] td:first-child button{align-self:flex-start;padding:4px 8px;min-height:36px}
 body[data-view="cards"] td input:not([type=checkbox]){min-width:0;height:36px;padding:5px 8px;font-size:1rem}
 body[data-view="cards"] td input[type=checkbox]{margin:0;flex-shrink:0}
 body[data-view="cards"] td:nth-child(4)>span:last-of-type,
 body[data-view="cards"] td:nth-child(5)>span:last-of-type,
-body[data-view="cards"] td:nth-child(6)>span:last-of-type,
-body[data-view="cards"] td:nth-child(7)>span:last-of-type{
+body[data-view="cards"] td:nth-child(7)>span:last-of-type,
+body[data-view="cards"] td:nth-child(8)>span:last-of-type{
  display:flex;align-items:center;min-height:36px;padding:5px 8px;background:#f1f5fa;border-radius:6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
 }
 body[data-view="cards"] .commute-control{display:flex;align-items:center;gap:6px;min-height:20px;font-size:.875rem;font-weight:600;line-height:1.4;color:#42566f}
-body[data-view="cards"] .holiday-business+span,body[data-view="cards"] .manual-business+span{min-height:0!important;padding:0!important;background:transparent!important;margin:0;font-size:.875rem}
 .view-switch{display:flex;gap:8px;justify-content:flex-end;margin:12px 0}
 .view-switch button[aria-pressed="true"]{background:#1557a9;border-color:#1557a9;color:white}
 body[data-view="table"] .table{overscroll-behavior-x:contain}
@@ -95,7 +96,7 @@ body[data-view="table"] tr.holiday td:first-child{background:#eef5ff}
  #today-button{padding:7px 8px;font-size:.875rem}
 }
 
-body[data-view="table"] table{min-width:1220px}
+body[data-view="table"] table{min-width:1320px}
 
 .commute-control{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 
@@ -112,7 +113,6 @@ body[data-view="table"] table{min-width:1220px}
  .sticky-controls .summary{padding:8px 10px}
 }
 
-.holiday-business + span,.manual-business + span{display:block;font-size:.875rem;margin-top:4px}
 
 body[data-view="cards"] .fuel-odometer,body[data-view="cards"] .fuel-liters{min-width:0}
 
@@ -216,5 +216,4 @@ dialog .data-section .actions{justify-content:flex-start}
 .recalc-start{display:block;margin-top:2px;font-size:.8rem;color:#42566f}
 
 /* 休日以外の業務走行：自動計算の値は入力欄の中に表示、手入力した値は青で強調 */
-.manual-business::placeholder{color:#17283d;opacity:1;font-weight:600}
 .manual-business:not(:placeholder-shown){border-color:#1553a8;background:#eef4ff;color:#1553a8;font-weight:700}

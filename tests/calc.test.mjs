@@ -48,11 +48,9 @@ r = run(true, { '2026-12-01': { start: 1000, holiday: true }, '2026-12-02': { st
 assert.equal(r.get('2026-12-02').business, null); assert.equal(month(r).shortage, 0); assert.equal(tot(r).business, 0);
 r = run(true, { '2026-12-01': { start: 1100, commuteSelected: true }, '2026-12-02': { start: 1000 } }); // オドメーター逆転
 assert.equal(r.get('2026-12-01').invalid, true); assert.equal(tot(r).business, 0); assert.equal(tot(r).personal, 0); assert.equal(month(r)?.shortage ?? 0, 0);
-r = run(true, { '2026-12-01': { start: 1000, holiday: true, holidayBusiness: 50 }, '2026-12-02': { start: 1030 } }); // 休日業務が総距離超過
-assert.equal(r.get('2026-12-01').allocationInvalid, true); assert.equal(tot(r).business, 0);
 
 // --- 休日の業務走行・手動内訳（通勤差引前の値） ---
-r = run(true, { '2026-12-01': { start: 1000, holiday: true, holidayBusiness: 15 }, '2026-12-02': { start: 1050 } });
+r = run(true, { '2026-12-01': { start: 1000, holiday: true, holidayBusiness: 15 }, '2026-12-02': { start: 1050 } }); // 以前の休日入力は手入力として引き継ぐ
 assert.equal(r.get('2026-12-01').business, 15); assert.equal(r.get('2026-12-01').private, 35);
 r = run(true, { '2026-12-01': { start: 1000, commuteSelected: true, split: { business: 60, private: 5 } }, '2026-12-02': { start: 9999 } });
 assert.equal(r.get('2026-12-01').returning, 1065); assert.equal(r.get('2026-12-01').business, 20); assert.equal(r.get('2026-12-01').private, 5);

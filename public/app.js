@@ -1,6 +1,6 @@
-import { calculate, monthlyTotals, fuelEconomy, adjustmentText, businessInputText } from './calc.js?v=1225f';
-import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js?v=1225f';
-import { createAuth } from './auth.js?v=1225f';
+import { calculate, manualInput, monthlyTotals, fuelEconomy, adjustmentText, businessInputText } from './calc.js?v=1225g';
+import { toFields, fromFields, stateValues, mergeFields, sameState, parseBackup, syncOnce, GraphCloud } from './sync.js?v=1225g';
+import { createAuth } from './auth.js?v=1225g';
 
 const config = window.APP_CONFIG ?? {};
 // github.io は同じドメインを他のアプリ（炎上・懲戒など）と共有するため、保存キーには専用の接頭辞を付ける。
@@ -68,7 +68,7 @@ function render() {
     const tr = document.createElement('tr');
     tr.classList.toggle('holiday', Boolean(row.holiday));
     tr.classList.toggle('today', date === today);
-    tr.innerHTML = '<td><button type="button"></button></td><td><span class="mobile-label">休日</span><input type="checkbox"></td><td><span class="mobile-label">出発時距離</span><input type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="—"></td><td><span class="mobile-label">帰着距離</span><span></span></td><td><span class="mobile-label">業務走行</span><span></span></td><td><label class="commute-control"><input type="checkbox"><span>通勤</span></label> <span></span></td><td><span class="mobile-label">私用走行</span><span></span></td><td><span class="mobile-label">給油時距離（km）</span><input class="fuel-odometer" type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="—"></td><td><span class="mobile-label">給油量（L）</span><input class="fuel-liters" type="number" min="0" max="99999.99" step="0.01" inputmode="decimal" placeholder="—"></td><td><span class="mobile-label">備考</span><input type="text"></td>';
+    tr.innerHTML = '<td><button type="button"></button></td><td><span class="mobile-label">休日</span><input type="checkbox"></td><td><span class="mobile-label">出発時距離</span><input type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="—"></td><td><span class="mobile-label">帰着距離</span><span></span></td><td><span class="mobile-label">業務走行</span><span></span></td><td><span class="mobile-label">業務手入力</span></td><td><label class="commute-control"><input type="checkbox"><span>通勤</span></label> <span></span></td><td><span class="mobile-label">私用走行</span><span></span></td><td><span class="mobile-label">給油時距離（km）</span><input class="fuel-odometer" type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="—"></td><td><span class="mobile-label">給油量（L）</span><input class="fuel-liters" type="number" min="0" max="99999.99" step="0.01" inputmode="decimal" placeholder="—"></td><td><span class="mobile-label">備考</span><input type="text"></td>';
     const dateButton = tr.querySelector('button');
     dateButton.textContent = selectedMonth + '/' + day + '（' + weekday + '）';
     dateButton.onclick = () => editDay(date, dateButton.textContent);
@@ -98,26 +98,24 @@ function render() {
       updateCalculatedCells();
     };
     {
-      // 休日：従来の holidayBusiness（総走行距離を超えるとエラー）。休日以外：businessInput（手入力した業務走行。通勤とは別に加算）
-      const field = row.holiday ? 'holidayBusiness' : 'businessInput';
       const businessInput = document.createElement('input');
       businessInput.type = 'number';
       businessInput.min = '0';
       businessInput.max = '999999999';
       businessInput.step = '1';
       businessInput.inputMode = 'numeric';
-      businessInput.className = row.holiday ? 'holiday-business' : 'manual-business';
-      businessInput.placeholder = row.holiday ? '自動' : '—';
-      businessInput.setAttribute('aria-label', date + (row.holiday ? ' 休日の業務走行・通勤差引前' : ' 業務走行（手入力・通勤とは別に加算）'));
+      businessInput.className = 'manual-business';
+      businessInput.placeholder = '—';
+      businessInput.setAttribute('aria-label', date + ' 業務手入力（通勤とは別に加算）');
       businessInput.oninput = () => {
         if (!businessInput.validity.valid) {
           status.textContent = '業務走行は0以上の整数を入力してください';
           return;
         }
-        update(date, { [field]: businessInput.value === '' ? null : businessInput.valueAsNumber });
+        update(date, { businessInput: businessInput.value === '' ? null : businessInput.valueAsNumber, holidayBusiness: null });
         updateCalculatedCells();
       };
-      tr.cells[4].insertBefore(businessInput, tr.cells[4].lastElementChild);
+      tr.cells[5].append(businessInput);
     }
     for (const [input, field, message] of [
       [fuelOdometer, 'fuelOdometer', '給油時走行距離は0以上の整数で入力してください'],
@@ -177,29 +175,15 @@ function updateSummary(mileage) {
 }
 
 function fillCells(tr, values) {
-  for (const [column, field] of ['returning', 'business', 'commute', 'private'].entries()) {
-    const cell = column === 0 ? tr.cells[3].querySelector('span:not(.mobile-label)') : tr.cells[column + 3].lastElementChild;
+  for (const [field, index] of [['business', 4], ['commute', 6], ['private', 7]]) {
+    const cell = tr.cells[index].lastElementChild;
     cell.textContent = values[field] == null ? '—' : number.format(values[field]);
     cell.classList.remove('error');
-    if (field === 'business') {
-      const input = tr.cells[4].querySelector('.holiday-business, .manual-business');
-      if (input) {
-        const holidayRow = input.classList.contains('holiday-business');
-        if (document.activeElement !== input) input.value = data.records[tr.dataset.date]?.[holidayRow ? 'holidayBusiness' : 'businessInput'] ?? '';
-        if (holidayRow) {
-          cell.textContent = values.allocationInvalid
-            ? '総走行距離を超えています'
-            : values.business == null ? '走行距離の確定待ち' : '計上 ' + number.format(values.business) + ' km';
-          cell.classList.toggle('error', Boolean(values.allocationInvalid));
-        } else {
-          // 休日以外：自動計算の業務走行は入力欄の中に（薄く）表示し、手入力した値は濃く表示する
-          input.placeholder = values.business == null ? '—' : number.format(values.business);
-          cell.textContent = '';
-          cell.hidden = true;
-        }
-      }
-    }
   }
+  tr.cells[3].querySelector('span:not(.mobile-label)').textContent = values.returning == null ? '—' : number.format(values.returning);
+  tr.cells[3].querySelector('span:not(.mobile-label)').classList.remove('error');
+  const manualField = tr.cells[5].querySelector('.manual-business');
+  if (document.activeElement !== manualField) manualField.value = manualInput(data.records[tr.dataset.date] ?? {}) ?? '';
   const returningCell = tr.cells[3].querySelector('span:not(.mobile-label)');
   if (values.recalcReturning != null) {
     returningCell.textContent = number.format(values.recalcReturning) + ' ※';
@@ -216,13 +200,13 @@ function fillCells(tr, values) {
   const businessCell = tr.cells[4].lastElementChild;
   businessCell.title = values.shortageAdded ? '差分調整OFF：通勤不足分 +' + number.format(values.shortageAdded) + ' kmを業務走行に計上' : '';
   if (values.shortageAdded) businessCell.textContent = '+' + number.format(values.business) + ' km（差分）';
-  const privateCell = tr.cells[6].lastElementChild;
+  const privateCell = tr.cells[7].lastElementChild;
   privateCell.title = [
     values.businessInputDeduction ? '業務走行の手入力のため ' + number.format(values.businessInputDeduction) + ' kmを差引済み' : '',
     values.deduction ? '業務の不足分 ' + number.format(values.deduction) + ' kmを差引済み' : ''
   ].filter(Boolean).join('、');
   if (values.deduction || values.businessInputDeduction) privateCell.textContent += ' ※';
-  if (values.invalid && !values.allocationInvalid) {
+  if (values.invalid) {
     const cell = tr.cells[3].querySelector('span:not(.mobile-label)');
     cell.textContent = 'メーター値を確認';
     cell.classList.add('error');
@@ -459,7 +443,7 @@ document.querySelector('#download-excel').onclick = async () => {
   const button = document.querySelector('#download-excel');
   button.disabled = true;
   try {
-    const { createWorkbook } = await import('./excel.js?v=1225f');
+    const { createWorkbook } = await import('./excel.js?v=1225g');
     const mileage = calculate(data.records, data.settings);
     const rows = [['日にち', '休日', '出発時距離（km）', '帰着距離（km）', '業務走行（km）', '通勤（km）', '私用走行（km）', '給油時走行距離（km）', '給油量（L）', '備考']];
     const [year, selectedMonth] = month.value.split('-').map(Number);

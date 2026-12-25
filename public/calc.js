@@ -1,5 +1,10 @@
 // 計算ロジック。現行（ChatGPT版 公開版19）の app.js から関数本体を変更せずに移したもの。
 // 現行との一致は tests/equivalence.mjs で確認する。
+// 手入力した業務走行（なければ null）。休日の行は、以前の holidayBusiness も手入力として扱う。
+export function manualInput(row) {
+  return row.businessInput ?? (row.holiday ? row.holidayBusiness : null) ?? null;
+}
+
 export function calculate(records, settings) {
   const result = new Map();
   let next;
@@ -10,15 +15,12 @@ export function calculate(records, settings) {
     const returning = manual ? row.start + manual.business + manual.private : next;
     const distance = returning == null || returning < row.start ? null : returning - row.start;
     const kind = settings[row.holiday ? 'holiday' : 'normal'];
-    const holidayBusiness = row.holiday ? row.holidayBusiness : null;
-    const allocationInvalid = distance != null && holidayBusiness != null && holidayBusiness > distance;
     result.set(date, {
       returning: distance == null ? null : returning,
-      business: distance == null ? null : holidayBusiness ?? manual?.business ?? (kind === 'business' ? distance : 0),
-      private: distance == null ? null : holidayBusiness != null ? Math.max(0, distance - holidayBusiness) : manual?.private ?? (kind === 'private' ? distance : 0),
+      business: distance == null ? null : manual?.business ?? (kind === 'business' ? distance : 0),
+      private: distance == null ? null : manual?.private ?? (kind === 'private' ? distance : 0),
       totalDistance: distance,
-      allocationInvalid,
-      invalid: allocationInvalid || returning != null && returning < row.start
+      invalid: returning != null && returning < row.start
     });
     next = row.start;
   }
@@ -50,7 +52,7 @@ function spreadEqually(items, amount) {
     .map(item => ({ date: item.date, deduction: given.get(item.date) }));
 }
 
-// 業務走行の手入力（records[日付].businessInput。休日は従来の holidayBusiness を使うので対象外）。
+// 業務走行の手入力（records[日付].businessInput。休日も同じ。以前の休日入力 holidayBusiness は、休日の行の手入力として引き継ぐ）。
 // 手入力した日の業務走行は入力値（通勤とは別に加算）。通勤を足してもその日の走行距離に収まらない分
 //   need ＝ 通勤距離 ＋ 手入力 − その日の元の走行距離
 // を、直前の手入力の日（なければ月の最初の日）から手入力した日の前日までの私用走行から、均等に差し引く。
@@ -61,15 +63,15 @@ function applyBusinessInputs(result, records, settings) {
   const dates = [...result.keys()].sort();
   const manual = dates.filter(date => {
     const values = result.get(date);
-    return records[date].businessInput != null && !records[date].holiday && !values.invalid && values.returning != null;
+    return manualInput(records[date]) != null && !values.invalid && values.returning != null;
   });
   for (const date of manual) {
     const values = result.get(date);
     const monthKey = date.slice(0, 7);
     const commute = records[date].commuteSelected ? dailyCommute : 0;
-    const need = commute + records[date].businessInput - values.totalDistance;
+    const need = commute + manualInput(records[date]) - values.totalDistance;
     values.manualBusiness = true;
-    values.business = records[date].businessInput;
+    values.business = manualInput(records[date]);
     values.private = Math.max(0, -need);
     const previousManual = manual.filter(other => other < date && other.slice(0, 7) === monthKey).pop() ?? '';
     const segment = dates.filter(other => other.slice(0, 7) === monthKey && other > previousManual && other < date && !result.get(other).invalid && result.get(other).returning != null);
@@ -108,7 +110,7 @@ function recalculateOdometer(result, records) {
       const record = records[date];
       if (values.manualBusiness) {
         if (values.businessInputNeed > 0 && values.segmentSize > 0) {
-          carry = values.returning - values.commute - record.businessInput;
+          carry = values.returning - values.commute - manualInput(record);
           values.recalcStart = carry;
         } else carry = null;
         continue;

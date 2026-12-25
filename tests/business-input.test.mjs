@@ -104,9 +104,15 @@ const first = calculate({ '2025-12-01': { start: 1000, businessInput: 30 }, '202
 assert.equal(first.get('2025-12-01').recalcStart, undefined);
 assert.equal(first.businessInputAdjustments.get('2025-12').remaining, 10);
 
-// 休日は従来の holidayBusiness（businessInput は無視）
+// 休日も同じ手入力。以前の holidayBusiness は休日の手入力として引き継ぐ
 const hol = calculate(days({ 19: { holiday: true, businessInput: 5 } }), noCommute);
-assert.equal(hol.get('2025-12-19').manualBusiness, undefined);
+assert.equal(hol.get('2025-12-19').manualBusiness, true);
+assert.equal(hol.get('2025-12-19').business, 5);
+const old = calculate(days({ 19: { holiday: true, holidayBusiness: 5 } }), noCommute);
+assert.equal(old.get('2025-12-19').manualBusiness, true);
+assert.equal(old.get('2025-12-19').business, 5);
+const nonHoliday = calculate(days({ 19: { holidayBusiness: 5 } }), noCommute);   // 休日でない日の古い値は無視
+assert.equal(nonHoliday.get('2025-12-19').manualBusiness, undefined);
 
 // 保存形式
 assert.ok(validField('record:2025-12-20:businessInput', 20));
